@@ -9,19 +9,20 @@ jobs:
     timeout-minutes: 50
     env:
       TP819_PROJECT: tp819-ci-${{ github.run_id }}-${{ github.run_attempt }}
-      TP819_LAB_DIR: ${{ runner.temp }}/tp819-ci-${{ github.run_id }}-${{ github.run_attempt }}/stack
-      TP819_EVIDENCE: ${{ runner.temp }}/tp819-ci-${{ github.run_id }}-${{ github.run_attempt }}/evidence
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Actual isolated platform acceptance (no publication)
-        run: bash ci/v1410/run.sh
+        run: |
+          export TP819_LAB_DIR="$RUNNER_TEMP/$TP819_PROJECT/stack"
+          export TP819_EVIDENCE="$RUNNER_TEMP/$TP819_PROJECT/evidence"
+          bash ci/v1410/run.sh
       - name: Sanitized acceptance evidence (even on failure)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: P001-v1410-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.TP819_EVIDENCE }}/acceptance.txt
+          path: ${{ runner.temp }}/${{ env.TP819_PROJECT }}/evidence/acceptance.txt
           if-no-files-found: warn
           retention-days: 14
