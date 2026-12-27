@@ -96,3 +96,10 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 ## 许可证与依赖声明
 
 本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖；项目所有者在 SDK 仓库 [许可范围声明](https://github.com/ThingsPanel/device-connector-sdk-go/blob/b9d144ebf337200717dd606f10512f69ebc5607b/LICENSE_SCOPE.md) 明确覆盖固定提交 fa39f24，历史模块未含许可证且该 PR 尚未合并。分发包保留声明、原 Apache 2.0 许可及各第三方依赖通知。本仓的许可证不替代或扩大 SDK 许可。
+
+### Candidate: bounded weighted mapping (P050)
+This draft branch adds a numeric-only weighted_terms list (1–16 terms), mutually exclusive with path and sum_paths. Each term requires a nonempty relative JSON Pointer and an explicit finite, nonzero weight with absolute value at most 1,000,000. Duplicate paths, unknown fields, missing/null/non-numeric values and arithmetic overflow fail closed; existing field-level scale/offset applies only after the weighted sum. No arbitrary expressions or new HTTP methods.
+
+A term may opt into upper_bound_path plus above_upper_bound:"zero" only where the vendor's known valid numeric over-limit sentinel is explicitly documented; a missing, nonnumeric, nonpositive or invalid bound fails the entire required field rather than creating fake zeros. Equality retains the measured value. The output is numeric and uses the same existing required/optional semantics. Existing transport, credential, redirect, CIDR, identity and read-only policy remains unchanged.
+
+P050 modern sonnenBatterie configuration works without this extension; legacy eco 5/6 configuration requires the draft extension. See docs/P050-sonnenbatterie.md.

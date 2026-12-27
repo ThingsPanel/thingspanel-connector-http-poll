@@ -28,14 +28,25 @@ type authConfig struct {
 	Token      string `json:"token,omitempty"`
 	HeaderName string `json:"header_name,omitempty"`
 }
+
+// weightedTerm is deliberately not an expression language. It can only read a
+// finite numeric JSON pointer, optionally apply a source-specific upper-limit
+// zero substitution, and multiply it by a bounded explicit coefficient.
+type weightedTerm struct {
+	Path            string   `json:"path"`
+	Weight          *float64 `json:"weight"`
+	UpperBoundPath  string   `json:"upper_bound_path,omitempty"`
+	AboveUpperBound string   `json:"above_upper_bound,omitempty"`
+}
 type fieldConfig struct {
-	Key      string   `json:"key"`
-	Path     string   `json:"path,omitempty"`
-	SumPaths []string `json:"sum_paths,omitempty"`
-	Scale    *float64 `json:"scale,omitempty"`
-	Offset   float64  `json:"offset,omitempty"`
-	Unit     string   `json:"unit,omitempty"`
-	Required *bool    `json:"required,omitempty"`
+	Key           string         `json:"key"`
+	Path          string         `json:"path,omitempty"`
+	SumPaths      []string       `json:"sum_paths,omitempty"`
+	WeightedTerms []weightedTerm `json:"weighted_terms,omitempty"`
+	Scale         *float64       `json:"scale,omitempty"`
+	Offset        float64        `json:"offset,omitempty"`
+	Unit          string         `json:"unit,omitempty"`
+	Required      *bool          `json:"required,omitempty"`
 }
 type paginationConfig struct {
 	Type           string `json:"type,omitempty"`
@@ -204,6 +215,23 @@ func (c *pollConfig) validate() error {
 		for _, p := range f.SumPaths {
 			if !validPointer(p) {
 				return errors.New("invalid sum pointer")
+			}
+		}
+		if (f.WeightedTerms != nil && len(f.WeightedTerms) == 0) || len(f.WeightedTerms) > 16 || (len(f.WeightedTerms) > 0 && (f.Path != "" || len(f.SumPaths) > 0)) {
+			return errors.New("weighted_terms requires 1..16 terms and excludes path/sum_paths")
+		}
+		termPaths := map[string]bool{}
+		for _, term := range f.WeightedTerms {
+			if term.Path == "" || !validPointer(term.Path) || termPaths[term.Path] || term.Weight == nil || !finite(*term.Weight) || *term.Weight == 0 || math.Abs(*term.Weight) > 1e6 {
+				return errors.New("invalid weighted term")
+			}
+			termPaths[term.Path] = true
+			if term.UpperBoundPath == "" {
+				if term.AboveUpperBound != "" {
+					return errors.New("weighted term substitution requires upper_bound_path")
+				}
+			} else if !validPointer(term.UpperBoundPath) || term.UpperBoundPath == term.Path || term.AboveUpperBound != "zero" {
+				return errors.New("weighted term upper bound requires explicit zero substitution")
 			}
 		}
 		keys[f.Key] = true
@@ -415,6 +443,38 @@ func mapSample(record any, c pollConfig, observed time.Time) (sample, error) {
 			}
 			if !finite(total) {
 				invalid = true
+			}
+			v = total
+		}
+		if len(f.WeightedTerms) > 0 {
+			total := float64(0)
+			invalid = false
+			for _, term := range f.WeightedTerms {
+				item, exists := lookup(record, term.Path)
+				n, valid := numeric(item)
+				if !exists || !valid || term.Weight == nil {
+					invalid = true
+					break
+				}
+				if term.UpperBoundPath != "" {
+					upperItem, upperExists := lookup(record, term.UpperBoundPath)
+					upper, upperValid := numeric(upperItem)
+					if !upperExists || !upperValid || term.AboveUpperBound != "zero" || upper <= 0 {
+						invalid = true
+						break
+					}
+					// A valid numeric above-limit value is a documented source
+					// sentinel only when the mapping explicitly opts into zero.
+					if n > upper {
+						n = 0
+					}
+				}
+				weighted := n * *term.Weight
+				total += weighted
+				if !finite(weighted) || !finite(total) {
+					invalid = true
+					break
+				}
 			}
 			v = total
 		}
