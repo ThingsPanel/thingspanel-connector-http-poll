@@ -1,0 +1,17 @@
+{
+  "upstream_revision": "458a0261dd771587cf944ce4dc2971eade9f9942",
+  "source_url": "https://github.com/evcc-io/evcc/blob/458a0261dd771587cf944ce4dc2971eade9f9942/templates/definition/meter/solplanet-ai-dongle.yaml",
+  "source_sha256": "753196506166eea178918f493b591ecef517e0101c0545d7bc5136629c3b08be",
+  "license": "EVCC MIT general source, no sponsor header; GET field mapping facts only, all battery-control/write logic excluded.",
+  "source_read_facts": [
+    "grid device=3 pac",
+    "pv device=4 ppv",
+    "battery device=4 pb & soc",
+    "operator verified isn via getdev.cgi?device=2 per source, no automatic discovery"
+  ],
+  "primary_contributor_report": "https://github.com/evcc-io/evcc/issues/31434",
+  "manufacturer_datasheet": "https://solplanet.net/wp-content/uploads/2022/11/SOLPLANET-Datasheet_Ai-Dongle_Global_EN_1122_web.pdf",
+  "manufacturer_limit": "Datasheet device family not local API contract; community hardware report specific ASW10kH-T3 BA121T-30 M11 AI-HB G2 only.",
+  "other_firmware_reports": "https://github.com/evcc-io/evcc/discussions/17680",
+  "reuse_commit": "cb80cab0f874824e4af2f2d309614c023914072f"
+}

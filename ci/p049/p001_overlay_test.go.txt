@@ -1,0 +1,364 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	mqtt "github.com/eclipse/paho.mqtt.golang"
+	sdk "github.com/thingspanel/device-connector-sdk-go"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type p049Fixture struct {
+	phase    atomic.Int32
+	requests atomic.Int32
+}
+
+func p049Source(t *testing.T, f *p049Fixture) *httptest.Server {
+	t.Helper()
+	raw, e := os.ReadFile(filepath.Join(os.Getenv("TP819_P049_DIR"), "fixtures.json"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	var docs map[string]json.RawMessage
+	if e = json.Unmarshal(raw, &docs); e != nil {
+		t.Fatal(e)
+	}
+	var serial string
+	json.Unmarshal(docs["serial"], &serial)
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/getdevdata.cgi" || r.URL.Query().Get("sn") != serial || r.Header.Get("Authorization") != "" {
+			t.Error("unexpected source URL/method/identity/auth")
+			w.WriteHeader(400)
+			return
+		}
+		f.requests.Add(1)
+		phase := f.phase.Load()
+		if phase == 5 {
+			w.WriteHeader(503)
+			return
+		}
+		var key string
+		switch r.URL.Query().Get("device") {
+		case "3":
+			key = "negative_grid"
+			if phase == 1 {
+				key = "positive_grid"
+			}
+		case "4":
+			key = map[int32]string{0: "device4_baseline", 1: "device4_recovery", 2: "device4_missing_soc", 3: "device4_null_soc", 4: "device4_numeric_string"}[phase]
+		default:
+			t.Error("unexpected selector")
+			w.WriteHeader(400)
+			return
+		}
+		if key == "" {
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(docs[key])
+	}))
+}
+func p049Config(t *testing.T, name string, server *httptest.Server) pollConfig {
+	t.Helper()
+	raw, e := os.ReadFile(filepath.Join(os.Getenv("TP819_P049_RENDERED"), name+".json"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	var v map[string]any
+	if e = json.Unmarshal(raw, &v); e != nil {
+		t.Fatal(e)
+	}
+	p := v["poll_config"].(map[string]any)
+	u, e := url.Parse(p["endpoint"].(string))
+	if e != nil {
+		t.Fatal(e)
+	}
+	u2, _ := url.Parse(server.URL)
+	u.Scheme = u2.Scheme
+	u.Host = u2.Host
+	p["endpoint"] = u.String()
+	c, e := parseConfig(v)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return c
+}
+func p049Expected(t *testing.T, out []sample, expect map[string]float64) {
+	t.Helper()
+	if len(out) != 1 || out[0].Err != nil || len(out[0].Values) != len(expect) {
+		t.Fatalf("invalid sample %v", out)
+	}
+	for key, value := range expect {
+		if out[0].Values[key] != value {
+			t.Fatalf("%s: %v != %v", key, out[0].Values[key], value)
+		}
+	}
+}
+func TestP049ExactProfiles(t *testing.T) {
+	f := &p049Fixture{}
+	server := p049Source(t, f)
+	defer server.Close()
+	cases := map[string]map[string]float64{"grid": {"grid_power_w": -320}, "pv": {"pv_power_w": 1250}, "battery": {"battery_power_w": -350, "battery_soc_pct": 37}, "pv-battery": {"pv_power_w": 1250, "battery_power_w": -350, "battery_soc_pct": 37}}
+	ids := map[string]bool{}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			f.phase.Store(0)
+			c := p049Config(t, name, server)
+			out, e := poll(context.Background(), c, makeHTTPClient(c), time.Now())
+			if e != nil {
+				t.Fatal(e)
+			}
+			p049Expected(t, out, want)
+			if out[0].ID != c.StaticDeviceID || strings.Contains(out[0].ID, "TP819-P049-SYNTHETIC") {
+				t.Fatal("identity")
+			}
+			n := deviceNumber(c, out[0].ID)
+			if ids[n] {
+				t.Fatal("profile identity collision")
+			}
+			ids[n] = true
+			f.phase.Store(1)
+			out, e = poll(context.Background(), c, makeHTTPClient(c), time.Now())
+			if e != nil {
+				t.Fatal(e)
+			}
+			later := map[string]map[string]float64{"grid": {"grid_power_w": 210}, "pv": {"pv_power_w": 0}, "battery": {"battery_power_w": 240, "battery_soc_pct": 0}, "pv-battery": {"pv_power_w": 0, "battery_power_w": 240, "battery_soc_pct": 0}}
+			p049Expected(t, out, later[name])
+			if name != "grid" {
+				f.phase.Store(4)
+				out, e = poll(context.Background(), c, makeHTTPClient(c), time.Now())
+				if e != nil {
+					t.Fatal(e)
+				}
+				p049Expected(t, out, want)
+			}
+			if name == "battery" || name == "pv-battery" {
+				for _, p := range []int32{2, 3} {
+					f.phase.Store(p)
+					out, e = poll(context.Background(), c, makeHTTPClient(c), time.Now())
+					if e == nil && (len(out) != 1 || out[0].Err == nil) {
+						t.Fatal("missing/null required SOC accepted")
+					}
+				}
+			}
+		})
+	}
+}
+func TestP049ActualSDKAndLifecycle(t *testing.T) {
+	f := &p049Fixture{}
+	src := p049Source(t, f)
+	defer src.Close()
+	c := p049Config(t, "pv-battery", src)
+	remote := c.StaticDeviceID
+	var mu sync.Mutex
+	present := true
+	token := "device-A"
+	platform := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer runtime-only" || r.Method != "POST" || r.URL.Path != "/api/v1/plugin/service/access/list" {
+			w.WriteHeader(403)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		devs := []map[string]any{}
+		if present {
+			devs = append(devs, map[string]any{"id": "bound-p049", "device_number": "platform-prefixed", "protocol_config": map[string]any{"remote_id": remote, "device_number": deviceNumber(c, remote), "poll_config": "malicious override"}, "voucher": map[string]any{"username": token}})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"voucher": voucher(c, ""), "devices": devs}}})
+	}))
+	defer platform.Close()
+	info := sdk.ConnectorInfo{ServiceIdentifier: "http-poll", InstanceID: "P049-test", RuntimeToken: "runtime-only", BackendURL: platform.URL}
+	h := newHandler(info)
+	defer h.clearBindings()
+	sdkServer := httptest.NewServer(sdk.NewServer(info, h))
+	defer sdkServer.Close()
+	get := func(path string) string {
+		r, e := http.Get(sdkServer.URL + path)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer r.Body.Close()
+		var doc any
+		if e = json.NewDecoder(r.Body).Decode(&doc); e != nil {
+			t.Fatal(e)
+		}
+		return marshal(doc)
+	}
+	if !strings.Contains(get("/api/v1/form/config"), "poll_config") {
+		t.Fatal("SDK form")
+	}
+	d, e := h.ListDevices(context.Background(), sdk.DeviceListRequest{Voucher: marshal(voucher(c, "")), Page: 1, PageSize: 10})
+	if e != nil || len(d.List) != 1 {
+		t.Fatal("SDK discovery", e)
+	}
+	var proto map[string]any
+	json.Unmarshal([]byte(d.List[0].ProtocolConfig), &proto)
+	if proto["remote_id"] != remote || proto["device_number"] != d.List[0].DeviceNumber || proto["device_number"] != deviceNumber(c, remote) {
+		t.Fatal("original identity")
+	}
+	if !strings.Contains(get("/api/v1/plugin/device/list?voucher="+url.QueryEscape(marshal(voucher(c, "")))+"&page=1"), d.List[0].DeviceNumber) {
+		t.Fatal("actual SDK callback")
+	}
+	type ev struct {
+		online bool
+		token  string
+		data   map[string]any
+	}
+	var events []ev
+	h.publishOverride = func(id, token string, data map[string]any, online bool) error {
+		if id != "bound-p049" {
+			return fmt.Errorf("wrong binding")
+		}
+		events = append(events, ev{online, token, data})
+		return nil
+	}
+	cl := sdk.NewPlatformClient(info, nil)
+	if e = reconcileOnce(context.Background(), cl, h); e != nil {
+		t.Fatal(e)
+	}
+	bound, _ := h.snapshot()
+	if bound["bound-p049"]["remote_id"] != remote || bound["bound-p049"]["device_number"] != deviceNumber(c, remote) {
+		t.Fatal("namespace identity")
+	}
+	jobs := h.jobs()
+	if len(jobs) != 1 {
+		t.Fatal("binding absent")
+	}
+	h.runJob(context.Background(), jobs[0])
+	if len(events) != 1 || !events[0].online || events[0].token != "device-A" || events[0].data["pv_power_w"] != float64(1250) {
+		t.Fatal("baseline")
+	}
+	state, _ := h.stateFor(jobs[0].cfg)
+	f.phase.Store(2)
+	setDue(state)
+	h.runJob(context.Background(), jobs[0])
+	if len(events) != 2 || events[1].online || events[1].data != nil {
+		t.Fatal("partial bad sample")
+	}
+	f.phase.Store(1)
+	setDue(state)
+	h.runJob(context.Background(), jobs[0])
+	if len(events) != 3 || !events[2].online || events[2].data["battery_soc_pct"] != float64(0) || events[2].data["battery_power_w"] != float64(240) {
+		t.Fatal("recovery")
+	}
+	mu.Lock()
+	token = "device-B"
+	mu.Unlock()
+	if e = reconcileOnce(context.Background(), cl, h); e != nil {
+		t.Fatal(e)
+	}
+	h.runJob(context.Background(), jobs[0])
+	if len(events) != 3 {
+		t.Fatal("stale job")
+	}
+	updated := h.jobs()
+	if len(updated) != 1 {
+		t.Fatal("lost binding")
+	}
+	st, _ := h.stateFor(updated[0].cfg)
+	setDue(st)
+	h.runJob(context.Background(), updated[0])
+	if events[len(events)-1].token != "device-B" {
+		t.Fatal("token rotation")
+	}
+	mu.Lock()
+	present = false
+	mu.Unlock()
+	if e = reconcileOnce(context.Background(), cl, h); e != nil {
+		t.Fatal(e)
+	}
+	if len(h.jobs()) != 0 {
+		t.Fatal("unbind")
+	}
+	n := len(events)
+	h.runJob(context.Background(), updated[0])
+	if len(events) != n {
+		t.Fatal("post-unbind publish")
+	}
+}
+func TestP049RealMQTTWire(t *testing.T) {
+	path, e := exec.LookPath("mosquitto")
+	if e != nil {
+		t.Skip("isolated mosquitto unavailable")
+	}
+	l, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	addr := l.Addr().String()
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	file := filepath.Join(t.TempDir(), "mosquitto.conf")
+	if e = os.WriteFile(file, []byte(fmt.Sprintf("listener %d 127.0.0.1\nallow_anonymous true\npersistence false\n", port)), 0600); e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "-c", file)
+	if e = cmd.Start(); e != nil {
+		t.Fatal(e)
+	}
+	defer func() { cancel(); cmd.Wait() }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		conn, e := net.DialTimeout("tcp", addr, 100*time.Millisecond)
+		if e == nil {
+			conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("broker timeout")
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	broker := "tcp://" + addr
+	received := make(chan string, 10)
+	sub := mqtt.NewClient(mqtt.NewClientOptions().AddBroker(broker).SetClientID("p049-fixture-observer").SetAutoReconnect(false))
+	tok := sub.Connect()
+	if !tok.WaitTimeout(3*time.Second) || tok.Error() != nil {
+		t.Fatal("subscriber connect")
+	}
+	defer sub.Disconnect(100)
+	tok = sub.Subscribe("devices/#", 1, func(_ mqtt.Client, m mqtt.Message) { received <- m.Topic() + " " + string(m.Payload()) })
+	if !tok.WaitTimeout(3*time.Second) || tok.Error() != nil {
+		t.Fatal("subscribe")
+	}
+	f := &p049Fixture{}
+	f.phase.Store(1)
+	src := p049Source(t, f)
+	defer src.Close()
+	c := p049Config(t, "pv-battery", src)
+	h := newHandler(sdk.ConnectorInfo{MQTTBroker: broker, InstanceID: "p049"})
+	defer h.clearBindings()
+	if e = h.OnDeviceAdd(ctx, sdk.DeviceAddRequest{DeviceID: "fixture-p049", AccessToken: "synthetic-token", DeviceConfig: voucher(c, c.StaticDeviceID)}); e != nil {
+		t.Fatal(e)
+	}
+	h.runJob(ctx, h.jobs()[0])
+	got := map[string]bool{}
+	for len(got) < 2 {
+		select {
+		case msg := <-received:
+			if strings.HasPrefix(msg, "devices/telemetry ") && strings.Contains(msg, `"pv_power_w":0`) && strings.Contains(msg, `"battery_power_w":240`) && strings.Contains(msg, `"battery_soc_pct":0`) && strings.Contains(msg, `"observed_at"`) {
+				got["telemetry"] = true
+			}
+			if msg == "devices/status/fixture-p049 1" {
+				got["online"] = true
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("MQTT missing exact values/status")
+		}
+	}
+}
