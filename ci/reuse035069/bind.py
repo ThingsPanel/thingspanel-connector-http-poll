@@ -50,6 +50,7 @@ for profile in json.loads((root/'profiles.json').read_text())['profiles']:
     cfg=profile['poll_config'].copy()
     cfg['interval_seconds']=10
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
+    assert len(voucher)<=999, 'fresh v1.4.10 service_access.voucher character limit'
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     gate('access-create')
     current=state.get(task,{})

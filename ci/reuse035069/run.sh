@@ -179,5 +179,5 @@ set -e
 grep -E '^(PASS|FAIL_GATE) (P035_OPENWB|P069_BATTERY) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
+note 'PASS P035 required core five fields and P069 battery raw fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
+note 'PASS PLATFORM ACCEPTANCE (synthetic-device core profiles only); physical hardware, P035 optional extended fields and formal release NOT tested'
