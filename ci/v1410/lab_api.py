@@ -3,7 +3,10 @@ FRONTEND='http://127.0.0.1:58140'
 BACKEND='http://127.0.0.1:58145'
 BASE=os.environ.get('TP819_LAB_API_BASE',FRONTEND)
 if BASE not in (FRONTEND,BACKEND): raise AssertionError('not dedicated lab')
-OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
 ROOT=pathlib.Path(os.environ['TP819_LAB_DIR']).resolve()
 def api(method,path,token=None,body=None,base=BASE,headers=None,query=None,timeout=25):
     if not path.startswith('/api/') and path!='/health': raise AssertionError('only lab endpoints')
