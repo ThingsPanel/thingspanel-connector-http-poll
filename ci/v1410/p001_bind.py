@@ -20,12 +20,14 @@ def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
 for task,file,profile_name,expected in [
     ('T001','T001-apsystems-ez1.json','pv',{'pv1_power':120,'pv2_power':200,'pv_power':320,'pv1_energy':12,'pv2_energy':23,'pv_energy':35}),
-    ('T007','T007-iammeter-1p.json','Data-ch1-grid',{'active_power':-320,'energy':123.5,'return_energy':7.1})]:
+    ('T007','T007-iammeter-1p.json','Data-ch1-grid',{'active_power':-320,'energy':123.5,'return_energy':7.1}),
+    ('P050Modern','P050Modern.json','modern',{'grid_power_w':-325,'pv_power_w':1800,'battery_power_w':-500,'soc_percent':64}),
+    ('P050Eco56','P050Eco56.json','eco56',{'grid_power_w':300,'grid_import_energy_kwh':12000.5,'pv_power_w':1800,'pv_energy_kwh':15000,'battery_power_w':-350,'battery_stored_energy_kwh':7000.5,'soc_percent':64})]:
     profile=next(p for p in json.loads((root/file).read_text())['profiles'] if p['profile']==profile_name)
     cfg=profile['poll_config'].copy()
     cfg['endpoint']='http://172.31.219.240:8080'+urllib.parse.urlsplit(cfg['endpoint']).path
     cfg['interval_seconds']=10
-    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-IAMMETER-LAB-1'
+    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-STATIC-'+task
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})

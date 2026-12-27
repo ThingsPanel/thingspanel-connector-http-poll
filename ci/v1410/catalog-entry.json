@@ -1,6 +1,6 @@
 {
   "id": "http-poll",
-  "version": "1.0.0",
+  "version": "1.0.1-lab.p050",
   "kind": "service",
   "description": "HTTP active GET polling (read-only)",
   "image_id": "__IMAGE_ID__",
