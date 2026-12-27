@@ -1,0 +1,15 @@
+{
+  "poll_config": {
+    "endpoint": "http://127.0.0.1:18081/getOutputData",
+    "auth": {"type": "none"},
+    "interval_seconds": 15,
+    "records_path": "",
+    "device_id_path": "/deviceId",
+    "success_path": "/message",
+    "success_value": "SUCCESS",
+    "fields": [
+      {"key": "pv_power", "unit": "W", "sum_paths": ["/data/p1", "/data/p2"]},
+      {"key": "pv_energy", "unit": "kWh", "sum_paths": ["/data/te1", "/data/te2"]}
+    ]
+  }
+}

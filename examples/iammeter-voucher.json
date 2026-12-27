@@ -1,0 +1,14 @@
+{
+  "poll_config": {
+    "endpoint": "http://127.0.0.1:18081/api/monitorjson",
+    "auth": {"type": "none"},
+    "interval_seconds": 15,
+    "records_path": "",
+    "static_device_id": "demo-meter-one",
+    "fields": [
+      {"key": "active_power", "path": "/Data/2", "unit": "W"},
+      {"key": "energy", "path": "/Data/3", "unit": "kWh"},
+      {"key": "return_energy", "path": "/Data/4", "unit": "kWh"}
+    ]
+  }
+}

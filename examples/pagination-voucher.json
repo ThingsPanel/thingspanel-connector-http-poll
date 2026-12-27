@@ -1,0 +1,17 @@
+{
+  "poll_config": {
+    "endpoint": "http://127.0.0.1:18081/api/devices",
+    "auth": {"type": "none"},
+    "interval_seconds": 15,
+    "records_path": "/devices",
+    "device_id_path": "/id",
+    "name_path": "/name",
+    "pagination": {
+      "type": "page", "page_param": "page", "start_page": 1,
+      "max_pages": 3, "has_more_path": "/more"
+    },
+    "fields": [{"key": "power", "path": "/power", "unit": "W"}]
+  },
+  "auth_type": "bearer",
+  "auth_token": "demo-token"
+}
