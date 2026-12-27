@@ -92,3 +92,7 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 - 当前开发任务《TP-819-v2》，P001、T001、T007。模板参考固定 evcc 提交 458a0261dd771587cf944ce4dc2971eade9f9942 的 meter/apsystems-ez1.yaml 与 meter/iammeter-1p.yaml；本通用插件未搬运 evcc 代码、不实现 evcc 排除许可的受赞助功能。实际型号来源、许可与点位以设备模板的 source_items 为准。
 - 代码无远程发布授权，Kit 未见独立 LICENSE，待权利人指定本仓正式分发许可证；免费产品策略不等于授权擅自公开源码。
 - [验收记录](docs/acceptance.md)、[测试命令日志](docs/test-results.txt)。
+
+## 许可证与依赖声明
+
+本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖，本仓的许可证不替代或扩大该 SDK 的许可。
