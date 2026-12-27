@@ -3,6 +3,7 @@ set -Eeuo pipefail
 umask 077
 # Do not run on a workstation. This job uses a disposable GitHub-hosted runner.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
+[[ "$(id -u)" == 0 ]]
 [[ "$TP819_PROJECT" =~ ^tp819-ci-[0-9]+-[0-9]+$ ]]
 [[ "$TP819_LAB_DIR" == "$RUNNER_TEMP/$TP819_PROJECT/stack" && "$TP819_EVIDENCE" == "$RUNNER_TEMP/$TP819_PROJECT/evidence" ]]
 REPO=$(pwd -P)
@@ -19,6 +20,17 @@ finish(){
   rc=$?; set +e
   if ((rc)); then note "FAIL $STAGE exit=$rc (private logs withheld; no later acceptance gates claimed)"; fi
   if [[ -f "$TP819_LAB_DIR/docker-compose.yml" && -f "$TP819_LAB_DIR/.env" ]]; then
+    if [[ "$STAGE" == start-official-stack ]]; then
+      (cd "$TP819_LAB_DIR" && python3 - <<'PYDIAG'
+import subprocess,re
+# Classify only fixed error categories. Do not echo log lines or payloads.
+for service in ('broker-owner','notification-core','notification-smtp','notification-gateway','encore-api','backend','mosquitto','thingsvis-studio'):
+ p=subprocess.run(['docker','compose','logs','--no-color','--tail','100',service],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=12)
+ for category,pattern in [('file-permission-denied',r'permission denied|operation not permitted'),('file-missing',r'no such file or directory'),('db-auth-failure',r'password authentication failed'),('connection-refused',r'connection refused'),('tls-error',r'x509:|tls:')]:
+  if re.search(pattern,p.stdout,re.I): print(f'DIAG {service} {category}')
+PYDIAG
+      ) 2>/dev/null >> "$E" || true
+    fi
     (cd "$TP819_LAB_DIR" && docker compose ps --format '{{.Service}} {{.State}} {{.Health}}') 2>/dev/null >> "$E"
   fi
   # Runner is ephemeral; stopping only this uniquely named disposable stack.
@@ -59,6 +71,21 @@ for service in x['services'].values():
 assert x['networks']['thingspanel_network']['ipam']['config'][0]['subnet']=='172.31.219.0/24'
 PY
 note 'PASS Compose isolation (loopback only; private DB/Redis/network)'
+STAGE=native-private-file-ownership
+python3 - <<'PYOWN' > "$BASE/private/native-private-file-ownership.log" 2>&1
+import pathlib, stat
+root=pathlib.Path('config/native')
+b=root/'broker'
+s=b.stat()
+assert s.st_uid==0 and s.st_gid==1883 and stat.S_IMODE(s.st_mode)==0o750
+for name in ('owner.pem','plugin-token','services.json','owner-tokens.json'):
+ s=(b/name).stat()
+ assert (s.st_uid,s.st_gid,stat.S_IMODE(s.st_mode))==(1883,1883,0o440), name
+for p in [*root.glob('notification-*.pem'),root/'internal.key']:
+ s=p.stat()
+ assert s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o600,p.name
+PYOWN
+note 'PASS native Linux private file ownership (broker 1883:1883; root-only notification identities)' 
 step pull-official-images docker compose pull
 step native-bootstrap python3 config/native/prepare.py --bootstrap
 step start-official-stack docker compose up -d --pull never --wait --wait-timeout 360
