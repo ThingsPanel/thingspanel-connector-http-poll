@@ -34,12 +34,17 @@ trap finish EXIT
 note "P001 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
 note "source $(git rev-parse HEAD)"
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
-step release-source curl --proto '=https' --tlsv1.2 -fLsS --retry 3 -o "$BASE/private/installer.tar.gz" 'https://codeload.github.com/ThingsPanel/thingspanel-installer/tar.gz/a2c8b50b8caea78b704056494ee2a0445151c03b'
-STAGE=release-checksum
-printf '%s  %s\n' '612d573d43468c846587d3da5a0d438d60e6b6b8d66bd8a12852023b25e20c89' "$BASE/private/installer.tar.gz" | sha256sum -c --status
-# Pin the exact release Git archive rather than the public wrapper which fetches mutable latest content.
-tar -xzf "$BASE/private/installer.tar.gz" -C "$TP819_LAB_DIR" --strip-components=1
-note 'PASS pinned release source archive checksum'
+# codeload gzip bytes can differ across regions; verify the actual immutable Git
+# object and release tag, then archive just the verified tree.
+STAGE=release-source
+git init -q "$BASE/private/installer-source"
+git -C "$BASE/private/installer-source" remote add origin https://github.com/ThingsPanel/thingspanel-installer.git
+step fetch-official-release git -C "$BASE/private/installer-source" fetch --depth=1 origin refs/tags/v1.4.10
+STAGE=release-commit
+actual=$(git -C "$BASE/private/installer-source" rev-parse 'FETCH_HEAD^{commit}')
+[[ "$actual" == 'a2c8b50b8caea78b704056494ee2a0445151c03b' ]]
+git -C "$BASE/private/installer-source" archive --format=tar "$actual" | tar -xf - -C "$TP819_LAB_DIR"
+note "PASS pinned release tag/commit $actual"
 cd "$TP819_LAB_DIR"
 step prepare-isolated-stack python3 "$CI/prepare_stack.py" "$PWD"
 step native-prepare python3 config/native/prepare.py
