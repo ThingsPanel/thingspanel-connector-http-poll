@@ -90,9 +90,9 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 
 - Connector Kit service-go 模板，起点仓 HEAD efa8763（工作树中的 README/.dockerignore 为已有非本任务变更），本仓独立实现通用 GET 功能。SDK v1.1.0、Paho v1.5.0 见 go.mod。
 - 当前开发任务《TP-819-v2》，P001、T001、T007。模板参考固定 evcc 提交 458a0261dd771587cf944ce4dc2971eade9f9942 的 meter/apsystems-ez1.yaml 与 meter/iammeter-1p.yaml；本通用插件未搬运 evcc 代码、不实现 evcc 排除许可的受赞助功能。实际型号来源、许可与点位以设备模板的 source_items 为准。
-- 代码无远程发布授权，Kit 未见独立 LICENSE，待权利人指定本仓正式分发许可证；免费产品策略不等于授权擅自公开源码。
+- 本插件源码公开与镜像发布获项目所有者授权；免费产品策略不等于其他独立组件的授权。
 - [验收记录](docs/acceptance.md)、[测试命令日志](docs/test-results.txt)。
 
 ## 许可证与依赖声明
 
-本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖，本仓的许可证不替代或扩大该 SDK 的许可。
+本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖；项目所有者在 SDK 仓库 [许可范围声明](https://github.com/ThingsPanel/device-connector-sdk-go/blob/b9d144ebf337200717dd606f10512f69ebc5607b/LICENSE_SCOPE.md) 明确覆盖固定提交 fa39f24，历史模块未含许可证且该 PR 尚未合并。分发包保留声明、原 Apache 2.0 许可及各第三方依赖通知。本仓的许可证不替代或扩大 SDK 许可。
