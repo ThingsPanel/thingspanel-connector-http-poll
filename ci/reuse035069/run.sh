@@ -160,7 +160,15 @@ python3 "$BASELINE/install_evidence.py" "$BASE/private/install.log" >> "$E"
 python3 "$BASELINE/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
-step actual-tenant-discovery-bind python3 "$CI/bind.py"
+STAGE=actual-tenant-discovery-bind
+set +e
+python3 "$CI/bind.py" > "$BASE/private/bind.log" 2>&1
+bind_rc=$?
+set -e
+# Fixed task/phase/error categories only; never print raw API responses or credentials.
+grep -E '^BIND_GATE (START|PASS|FAIL|CODE) (LAB|P035_OPENWB|P069_BATTERY) (lab-init|plugin-registry|voucher-form|access-create|device-discovery|discovery-identity|model-create|model-fields|device-config|device-bind)( (AssertionError|RuntimeError|KeyError|ValueError|TimeoutError|URLError|TypeError|StopIteration|OSError|HTTPError|OtherError|(none|[0-9]{3}) [0-9]{1,9}))?$' "$BASE/private/bind.log" >> "$E" || true
+if ((bind_rc)); then exit "$bind_rc"; fi
+note 'PASS actual-tenant-discovery-bind'
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=actual-readback-unbind
 set +e
