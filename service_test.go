@@ -250,6 +250,23 @@ func TestSDKFormDiscoveryAndReadOnly(t *testing.T) {
 	if !strings.Contains(r, "remote_id") || strings.Contains(r, "never-return-me") {
 		t.Fatalf("discovery invalid or leaked secret")
 	}
+	discovered, err := h.ListDevices(context.Background(), sdk.DeviceListRequest{Voucher: marshal(cfg), Page: 1, PageSize: 1})
+	if err != nil || len(discovered.List) != 1 {
+		t.Fatal("discovery identity missing", err)
+	}
+	item := discovered.List[0]
+	var protocol map[string]any
+	if err := json.Unmarshal([]byte(item.ProtocolConfig), &protocol); err != nil {
+		t.Fatal(err)
+	}
+	if protocol["remote_id"] != "one" || protocol["device_number"] != item.DeviceNumber || !strings.HasPrefix(item.DeviceNumber, "http-") {
+		t.Fatal("external identity mismatch")
+	}
+	// This matches the v1.4.9 backend rediscovery comparison: protocol_config.device_number
+	// is used when the stored device number is namespace-prefixed.
+	if protocol["device_number"] != deviceNumber(c, "one") {
+		t.Fatal("discovery number not stable")
+	}
 	if strings.Contains(get("/api/v1/plugin/device/list?voucher="+url.QueryEscape(marshal(cfg))+"&page=99999999999&page_size=100"), "device_name") {
 		t.Fatal("pagination overflow")
 	}
@@ -287,7 +304,7 @@ func TestMockPlatformReconcileAndFailureRecovery(t *testing.T) {
 		defer mu.Unlock()
 		var devices []map[string]any
 		if present {
-			devices = append(devices, map[string]any{"id": "bound1", "protocol_config": map[string]any{"remote_id": "one", "poll_config": "malicious-override"}, "voucher": map[string]any{"username": token}})
+			devices = append(devices, map[string]any{"id": "bound1", "device_number": "svc-platform-assigned", "protocol_config": map[string]any{"remote_id": "one", "device_number": deviceNumber(cfg, "one"), "poll_config": "malicious-override"}, "voucher": map[string]any{"username": token}})
 		}
 		cfg.Fields[0].Scale = &scale
 		data := []map[string]any{{"voucher": voucher(cfg, ""), "devices": devices}}
@@ -313,6 +330,10 @@ func TestMockPlatformReconcileAndFailureRecovery(t *testing.T) {
 	}
 	if e := reconcileOnce(ctx, client, h); e != nil {
 		t.Fatal(e)
+	}
+	rawBindings, _ := h.snapshot()
+	if rawBindings["bound1"]["device_number"] != deviceNumber(cfg, "one") || rawBindings["bound1"]["remote_id"] != "one" {
+		t.Fatal("platform namespace overwrote external identity")
 	}
 	jobs := h.jobs()
 	if len(jobs) != 1 {

@@ -19,6 +19,7 @@ def wait_for(label, fn, seconds=180):
         except (RuntimeError, TimeoutError, urllib.error.URLError):
             pass
         time.sleep(5)
+    print("FAIL_GATE", label, flush=True)
     raise RuntimeError('Timed out: '+label)
 
 def discovered(info,bound):

@@ -71,7 +71,10 @@ func reconcileOnce(ctx context.Context, platform *sdk.PlatformClient, h *handler
 			protocol := parseMap(dev["protocol_config"])
 			// Device protocol JSON supplies identity only; credentials and HTTP URL remain in tenant voucher.
 			cfg["remote_id"] = protocol["remote_id"]
-			if n, _ := dev["device_number"].(string); n != "" {
+			// The outer device_number is platform-assigned (svc-...). Do not
+			// substitute it for the original external number or remote ID.
+			delete(cfg, "device_number")
+			if n := value(protocol, "device_number"); n != "" {
 				cfg["device_number"] = n
 			}
 			deviceVoucher := parseMap(dev["voucher"])

@@ -184,7 +184,10 @@ func (h *handler) ListDevices(ctx context.Context, req sdk.DeviceListRequest) (s
 		if s.Err != nil {
 			desc += "; mapping incomplete"
 		}
-		found = append(found, sdk.DiscoveredDevice{DeviceName: s.Name, DeviceNumber: deviceNumber(c, s.ID), Description: desc, ProtocolConfig: marshal(map[string]any{"remote_id": s.ID})})
+		number := deviceNumber(c, s.ID)
+		// Preserve the external discovery number for ThingsPanel v1.4.x,
+		// which namespaces the stored platform device_number upon binding.
+		found = append(found, sdk.DiscoveredDevice{DeviceName: s.Name, DeviceNumber: number, Description: desc, ProtocolConfig: marshal(map[string]any{"remote_id": s.ID, "device_number": number})})
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].DeviceNumber < found[j].DeviceNumber })
 	page, size := req.Page, req.PageSize
