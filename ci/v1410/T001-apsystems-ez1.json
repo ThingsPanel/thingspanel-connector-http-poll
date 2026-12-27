@@ -1,0 +1,129 @@
+{
+  "profiles": [
+    {
+      "profile": "pv",
+      "poll_config": {
+        "endpoint": "http://192.0.2.10:8050/getOutputData",
+        "auth": {
+          "type": "none"
+        },
+        "interval_seconds": 15,
+        "records_path": "",
+        "fields": [
+          {
+            "key": "pv1_power",
+            "scale": 1,
+            "offset": 0,
+            "unit": "W",
+            "required": true,
+            "path": "/data/p1"
+          },
+          {
+            "key": "pv2_power",
+            "scale": 1,
+            "offset": 0,
+            "unit": "W",
+            "required": true,
+            "path": "/data/p2"
+          },
+          {
+            "key": "pv_power",
+            "scale": 1,
+            "offset": 0,
+            "unit": "W",
+            "required": true,
+            "sum_paths": [
+              "/data/p1",
+              "/data/p2"
+            ]
+          },
+          {
+            "key": "pv1_energy",
+            "scale": 1,
+            "offset": 0,
+            "unit": "kWh",
+            "required": true,
+            "path": "/data/te1"
+          },
+          {
+            "key": "pv2_energy",
+            "scale": 1,
+            "offset": 0,
+            "unit": "kWh",
+            "required": true,
+            "path": "/data/te2"
+          },
+          {
+            "key": "pv_energy",
+            "scale": 1,
+            "offset": 0,
+            "unit": "kWh",
+            "required": true,
+            "sum_paths": [
+              "/data/te1",
+              "/data/te2"
+            ]
+          }
+        ],
+        "device_id_path": "/deviceId",
+        "success_path": "/message",
+        "success_value": "SUCCESS"
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "pv1_power",
+            "data_name": "pv1_power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "pv2_power",
+            "data_name": "pv2_power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "pv_power",
+            "data_name": "pv_power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "pv1_energy",
+            "data_name": "pv1_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "pv2_energy",
+            "data_name": "pv2_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "pv_energy",
+            "data_name": "pv_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      }
+    }
+  ]
+}

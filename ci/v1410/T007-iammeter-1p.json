@@ -1,0 +1,73 @@
+{
+  "profiles": [
+    {
+      "profile": "Data-ch1-grid",
+      "poll_config": {
+        "endpoint": "http://192.0.2.10/api/monitorjson",
+        "auth": {
+          "type": "none"
+        },
+        "interval_seconds": 15,
+        "records_path": "",
+        "static_device_id": "replace-with-stable-device-id",
+        "fields": [
+          {
+            "key": "active_power",
+            "scale": 1,
+            "offset": 0,
+            "unit": "W",
+            "required": true,
+            "path": "/Data/2"
+          },
+          {
+            "key": "energy",
+            "scale": 1,
+            "offset": 0,
+            "unit": "kWh",
+            "required": true,
+            "path": "/Data/3"
+          },
+          {
+            "key": "return_energy",
+            "scale": 1,
+            "offset": 0,
+            "unit": "kWh",
+            "required": true,
+            "path": "/Data/4"
+          }
+        ]
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "active_power",
+            "data_name": "active_power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "energy",
+            "data_name": "energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          },
+          {
+            "data_identifier": "return_energy",
+            "data_name": "return_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": ""
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      }
+    }
+  ]
+}
