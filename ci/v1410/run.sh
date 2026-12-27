@@ -44,7 +44,13 @@ PYDIAG
 }
 trap finish EXIT
 note "P001 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
-note "source $(git rev-parse HEAD)"
+# A separate manual workflow fixes the published image to a previously verified
+# public index. Default source acceptance remains unchanged.
+case "${TP819_PUBLIC_DIGEST_SMOKE:-0}" in
+  0) note "source $(git rev-parse HEAD)" ;;
+  1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public P001 v1.0.0 digest, published source cb80cab0f874824e4af2f2d309614c023914072f" ;;
+  *) exit 2 ;;
+esac
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
@@ -123,17 +129,31 @@ STAGE=official-agent-checksum
 printf '%s  %s\n' 'baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656' "$BASE/private/tp-agent-linux-amd64" | sha256sum -c --status
 chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
-# Build only a local image. No login, push, registry publication, or marketplace calls.
-step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
+# No registry login, push, publication, or marketplace calls. In the
+# dedicated smoke job use a content-addressed public image, never rebuild it.
+if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
+  PUBLIC_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:266edf92fdd7b0104afc40176ef2ff5b7d3c683fee127dd9fbe21eba9aae77ed'
+  PUBLIC_AMD64_CONFIG='sha256:8d39861c6c558ccc4b2f45a308a5ebff877abedb209693a746953ef8e9127cf8'
+  step verify-anonymous-public-manifests python3 "$CI/verify_public_manifest.py"
+  step pull-exact-public-image docker pull --platform linux/amd64 "$PUBLIC_REF"
+  STAGE=public-image-config-pin
+  IMAGE=$(docker image inspect "$PUBLIC_REF" --format '{{.Id}}')
+  [[ "$IMAGE" == "$PUBLIC_AMD64_CONFIG" ]]
+  note "PASS exact public index $PUBLIC_REF"
+  note 'PASS public linux/amd64 child manifest sha256:bf95223a2ff306dff2bdc051372cda624a3bc8a23c877b182f3f015238a1347c'
+  note "PASS public linux/amd64 image config ID $IMAGE"
+else
+  step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
+  IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
+fi
 STAGE=image-policy
-IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 python3 - "$IMAGE" <<'PY' > "$BASE/private/image-policy.log" 2>&1
 import json,subprocess,sys
 x=json.loads(subprocess.check_output(['docker','image','inspect',sys.argv[1]]))[0]; assert x['Os']=='linux' and x['Architecture']=='amd64'
 c=x['Config']; assert not c.get('Labels') and not c.get('Volumes') and not c.get('OnBuild')
 PY
-note "PASS local image $IMAGE linux/amd64; no labels/volumes/onbuild"
+note "PASS image $IMAGE linux/amd64; no labels/volumes/onbuild"
 # Signed operator catalog with a unique key for this disposable runner only.
 step lab-signing-key openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$BASE/private/trust/lab-only-key.pem"
 step lab-public-root openssl pkey -in "$BASE/private/trust/lab-only-key.pem" -pubout -out "$BASE/private/trust/lab-only-root.pem"
@@ -159,6 +179,10 @@ python3 "$CI/install_evidence.py" "$BASE/private/install.log" >> "$E"
 python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
+if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
+  step running-exact-public-image python3 "$CI/verify_running_image.py" "$IMAGE"
+  note "PASS official Agent activated container uses exact public image config $IMAGE"
+fi
 step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=actual-readback-unbind
