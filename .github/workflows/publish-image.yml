@@ -31,12 +31,11 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ghcr.io/thingspanel/thingspanel-connector-http-poll:1.0.0
-          labels: |
-            org.opencontainers.image.source=https://github.com/ThingsPanel/thingspanel-connector-http-poll
-            org.opencontainers.image.version=1.0.0
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.licenses=Apache-2.0
+          # ThingsPanel v1.4.10 Agent safePreparationImage rejects Config.Labels.
+          provenance: false
+          sbom: false
       - name: Record image digest
         run: |
           echo "Image: ghcr.io/thingspanel/thingspanel-connector-http-poll@${{ steps.publish.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Source revision: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           docker buildx imagetools inspect "ghcr.io/thingspanel/thingspanel-connector-http-poll@${{ steps.publish.outputs.digest }}"

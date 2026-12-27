@@ -35,3 +35,5 @@
 | 正式镜像、远程仓库、定价/资源中心发布 | **未执行**；候选材料中的参考 image ID/CIDR 不是正式可安装签名目录。 |
 
 阻塞/后续：指定许可、隔离验收平台与真实设备；运维填有效出口允许名单并校验网络隔离（共享平台未经网络控制禁止部署），SDK service identifier 与目录及 broker 前缀核对；生成多架构镜像、锁定摘要、实际平台安装和真机核对，最后由维护者评审批准发布。
+
+2026-12-27 v1.4.10 实验安装发现：固定 Agent (prepare.go `safePreparationImage`) 会拒绝 Docker Image Config.Labels 非空、Volumes、OnBuild。实验镜像增加 OCI labels 后被正确拒绝，故发布 workflow 不传 labels；提交和镜像摘要记录在 GitHub workflow summary/外部清单。无标签镜像仍须通过实际安装测试，不声称已完成平台验收。
