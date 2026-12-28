@@ -1,0 +1,1 @@
+{"type": "parameters", "list": [{"vehicleState": 2, "maxCurrent": 20, "duration": 30, "actualPower": 13.0, "meterReading": 16.25, "energy": 19.5, "currentP1": 22.75, "voltageP1": 26.0, "currentP2": 29.25, "voltageP2": 32.5, "currentP3": 35.75, "voltageP3": 39.0}]}

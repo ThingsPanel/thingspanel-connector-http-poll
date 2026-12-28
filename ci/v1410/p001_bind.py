@@ -18,14 +18,12 @@ try: state=read_private(statefile)
 except FileNotFoundError: state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
-for task,file,profile_name,expected in [
-    ('T001','T001-apsystems-ez1.json','pv',{'pv1_power':120,'pv2_power':200,'pv_power':320,'pv1_energy':12,'pv2_energy':23,'pv_energy':35}),
-    ('T007','T007-iammeter-1p.json','Data-ch1-grid',{'active_power':-320,'energy':123.5,'return_energy':7.1})]:
+for task,file,profile_name,expected in [('T012', 'T012-evsewifi.json', 'status', {'vehicle_state_raw': 2, 'current_limit_readback': 20, 'session_duration': 0.03}), ('T022', 'T022-smartwb.json', 'metered', {'vehicle_state_raw': 2, 'current_limit_readback': 20, 'session_duration': 0.03, 'active_power': 13000.0, 'meter_energy': 16.25, 'session_energy': 19.5, 'current_l1': 22.75, 'voltage_l1': 26.0, 'current_l2': 29.25, 'voltage_l2': 32.5, 'current_l3': 35.75, 'voltage_l3': 39.0})]:
     profile=next(p for p in json.loads((root/file).read_text())['profiles'] if p['profile']==profile_name)
     cfg=profile['poll_config'].copy()
-    cfg['endpoint']='http://172.31.219.240:8080'+urllib.parse.urlsplit(cfg['endpoint']).path
+    cfg['endpoint']='http://172.31.219.240:'+('8080' if task=='T012' else '8081')+urllib.parse.urlsplit(cfg['endpoint']).path
     cfg['interval_seconds']=10
-    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-IAMMETER-LAB-1'
+    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-LAB-'+task
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})
