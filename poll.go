@@ -47,6 +47,7 @@ type paginationConfig struct {
 	HasMorePath    string `json:"has_more_path,omitempty"`
 }
 type pollConfig struct {
+	ControlProfile  string           `json:"control_profile,omitempty"`
 	Endpoint        string           `json:"endpoint"`
 	Auth            authConfig       `json:"auth"`
 	IntervalSeconds int              `json:"interval_seconds"`
@@ -213,7 +214,10 @@ func (c *pollConfig) validate() error {
 		p.Type = "none"
 	}
 	if p.Type == "none" {
-		return nil
+		return validateControl(*c)
+	}
+	if c.ControlProfile != "" {
+		return errors.New("control profiles cannot paginate")
 	}
 	if c.StaticDeviceID != "" {
 		return errors.New("pagination requires device_id_path")

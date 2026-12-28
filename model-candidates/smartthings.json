@@ -1,0 +1,150 @@
+{
+  "model": {
+    "name": "SmartThings 单设备监测与控制候选",
+    "fields": [
+      {
+        "kind": "TELEMETRY",
+        "identifier": "switch_state",
+        "nameI18n": {
+          "default": "switch_state"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "STRING"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "temperature_reported",
+        "nameI18n": {
+          "default": "temperature_reported"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "temperature_unit",
+        "nameI18n": {
+          "default": "temperature_unit"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "STRING"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "humidity_reported",
+        "nameI18n": {
+          "default": "humidity_reported"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "battery_reported",
+        "nameI18n": {
+          "default": "battery_reported"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "power_reported",
+        "nameI18n": {
+          "default": "power_reported"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "power_unit",
+        "nameI18n": {
+          "default": "power_unit"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "STRING"
+        }
+      },
+      {
+        "kind": "COMMAND",
+        "identifier": "set_power",
+        "nameI18n": {
+          "default": "开关"
+        },
+        "access": {
+          "read": false,
+          "write": true,
+          "observe": false
+        },
+        "parameters": {
+          "schemaVersion": 1,
+          "items": [
+            {
+              "identifier": "on",
+              "nameI18n": {
+                "default": "开关"
+              },
+              "valueType": {
+                "kind": "BOOL"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "resources": {
+    "profile": {
+      "author": "ThingsPanel",
+      "brand": "Samsung",
+      "modelNumber": "SmartThings",
+      "tags": [],
+      "cover": "",
+      "version": "1.1.0"
+    },
+    "webChartConfig": null,
+    "appChartConfig": null
+  }
+}

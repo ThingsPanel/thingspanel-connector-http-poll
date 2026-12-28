@@ -7,7 +7,7 @@ ARG APP=connector
 RUN if [ "$APP" = "mock-service" ]; then go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/mock-service; else go build -trimpath -ldflags="-s -w" -o /out/app .; fi
 
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates && adduser -D -H -u 10001 app
+RUN apk add --no-cache ca-certificates && adduser -D -H -u 10001 app && mkdir -p /var/lib/http-poll && chown 10001:10001 /var/lib/http-poll && chmod 0700 /var/lib/http-poll
 COPY --from=build /out/app /app
 COPY --from=build /usr/local/go/LICENSE /licenses/third-party/go-stdlib-LICENSE.txt
 COPY --from=build /usr/local/go/PATENTS /licenses/third-party/go-stdlib-PATENTS.txt

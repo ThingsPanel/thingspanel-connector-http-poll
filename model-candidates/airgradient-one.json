@@ -1,0 +1,143 @@
+{
+  "model": {
+    "name": "AirGradient ONE 环境监测及显示/LED 亮度控制候选",
+    "fields": [
+      {
+        "kind": "TELEMETRY",
+        "identifier": "co2_ppm",
+        "nameI18n": {
+          "default": "co2_ppm"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        },
+        "unit": "ppm"
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "pm25_ugm3",
+        "nameI18n": {
+          "default": "pm25_ugm3"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        },
+        "unit": "ug/m3"
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "temperature_c",
+        "nameI18n": {
+          "default": "temperature_c"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        },
+        "unit": "C"
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "humidity_pct",
+        "nameI18n": {
+          "default": "humidity_pct"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "FLOAT"
+        },
+        "unit": "%"
+      },
+      {
+        "kind": "COMMAND",
+        "identifier": "set_display_brightness",
+        "nameI18n": {
+          "default": "显示亮度"
+        },
+        "access": {
+          "read": false,
+          "write": true,
+          "observe": false
+        },
+        "parameters": {
+          "schemaVersion": 1,
+          "items": [
+            {
+              "identifier": "brightness",
+              "nameI18n": {
+                "default": "亮度 (%)"
+              },
+              "valueType": {
+                "kind": "INT",
+                "constraint": {
+                  "min": 0,
+                  "max": 100
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "COMMAND",
+        "identifier": "set_led_brightness",
+        "nameI18n": {
+          "default": "LED亮度"
+        },
+        "access": {
+          "read": false,
+          "write": true,
+          "observe": false
+        },
+        "parameters": {
+          "schemaVersion": 1,
+          "items": [
+            {
+              "identifier": "brightness",
+              "nameI18n": {
+                "default": "亮度 (%)"
+              },
+              "valueType": {
+                "kind": "INT",
+                "constraint": {
+                  "min": 0,
+                  "max": 100
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "resources": {
+    "profile": {
+      "author": "ThingsPanel",
+      "brand": "AirGradient",
+      "modelNumber": "ONE I-9PSL / I-9PSL-DE (3.0.10+ legacy 3.x only)",
+      "tags": [],
+      "cover": "",
+      "version": "1.1.0"
+    },
+    "webChartConfig": null,
+    "appChartConfig": null
+  }
+}

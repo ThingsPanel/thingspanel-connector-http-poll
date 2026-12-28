@@ -2,7 +2,7 @@
 
 TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit service-go 和 SDK v1.1.0。由插件主动请求经授权的 HTTP(S) **GET** JSON 接口，并按设备模板映射遥测。不是既有 HTTP POST 设备上报插件，也不是设备向旧 HTTP 插件长轮询命令的模式。
 
-**当前交付状态：本地源码和模拟验收；未安装真实 ThingsPanel 平台、未验真机、未正式发布。仅采集，禁止控制或写入。** 免费策略按 TP-819-v2，未设收费项。T001/T007 设备模板在 connector-kit 的首批交付目录维护，不另建插件仓库。本仓 examples 仅用于演示测试，不是重复设备模板。
+**当前交付状态：现有采集插件及设备模板已发布；控制升级在隔离的 CE 1.4.10 + 候选后端环境验证。WLED 开关、亮度、写后回读、重复命令防护通过；未验物理设备。默认保持采集，不启用命令。** 免费策略按 TP-819-v2，未设收费项。T001/T007 设备模板在 connector-kit 的首批交付目录维护，不另建插件仓库。本仓 examples 仅用于演示测试，不是重复设备模板。
 
 ## 1. 接入配置
 
@@ -10,7 +10,7 @@ TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit
 
 | 字段 | 配置 |
 |---|---|
-| endpoint | 完整 HTTP(S) URL；仅 GET，无 URL userinfo、fragment 或敏感 query 参数；不跟随任何重定向 |
+| endpoint | 完整 HTTP(S) URL；采集使用 GET，无 URL userinfo、fragment 或敏感 query 参数；不跟随任何重定向 |
 | auth | `{"type":"none"}`、basic、bearer、header；真实用户名/密码/token 应填写表单单独字段 auth_type、auth_username、auth_password、auth_token、auth_header_name。表单认证覆盖模板示例，密钥以租户服务凭据保存；HTTPS 优先 |
 | interval_seconds / timeout_seconds | 默认 15s / 5s，允许 5..86400 / 1..30s |
 | records_path | RFC 6901 JSON Pointer；空串表示响应根；目标可为对象或记录数组 |
@@ -68,7 +68,7 @@ TP819_TEMPLATE_DIR=/path/to/connector-kit/artifacts/tp819-v2/batch01/templates \
 
 ## 4. 安装准备、平台正式验收门槛
 
-`device-connector.yaml`、`plugin-catalog-entry.example.json` 是候选安装材料，稳定 ID/connectorKey/runtime 标识均为 http-poll。镜像、image_id、运行实例名和地址、broker ACL 前缀、允许目标 CIDR 均需目标运营方确认，不能原样当成可发布目录。安装镜像须按平台架构生成并验摘要和非 root 运行环境。发布前参考 Kit 的 `docs/publish-and-install.md` 受信签名流程，由维护方评审、签名和安装；本次未写入远程仓库/市场/平台。仅可在经授权的隔离测试环境安装。
+`device-connector.yaml`、`plugin-catalog-entry.example.json` 是候选安装材料，稳定 ID/connectorKey/runtime 标识均为 http-poll。镜像、image_id、运行实例名和地址、broker ACL 前缀、允许目标 CIDR 均需目标运营方确认，不能原样当成可发布目录。安装镜像须按平台架构生成并验摘要和非 root 运行环境。发布前参考 Kit 的 `docs/publish-and-install.md` 受信签名流程，由维护方评审、签名和安装；控制升级在正式后端发布前仅可在经授权的隔离测试环境安装。
 
 ```bash
 # 本地候选镜像生成命令（本次不执行真实部署/推送）
@@ -84,7 +84,7 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 - SERVICE_SYNC_INTERVAL（>=5s；默认 60s）
 - 服务回调内部 9001；健康路径 /health；MQTT ACL 实际前缀由平台核验，候选 plugin/http-poll/
 
-导入设备模板后，租户配置接入点、发现/选择设备、绑定到只读物模型、核对设备详情遥测；在目标测试环境分别验正常值/0/异常、更新凭据、解绑与离线恢复、不同租户隔离、接口错误/限流、平台通知、健康、安装器非 root 与 broker ACL，再做真机型号字段/单位/方向/时间对照。未验命令回执及读回，不支持写入/控制。
+导入设备模板后，租户配置接入点、发现/选择设备、绑定到只读物模型、核对设备详情遥测；在目标测试环境分别验正常值/0/异常、更新凭据、解绑与离线恢复、不同租户隔离、接口错误/限流、平台通知、健康、安装器非 root 与 broker ACL，再做真机型号字段/单位/方向/时间对照。只读模板无需写入；控制模板须对应验证的型号与操作。
 
 ## 5. 依赖、溯源与许可
 
@@ -96,3 +96,9 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 ## 许可证与依赖声明
 
 本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖；项目所有者在 SDK 仓库 [许可范围声明](https://github.com/ThingsPanel/device-connector-sdk-go/blob/b9d144ebf337200717dd606f10512f69ebc5607b/LICENSE_SCOPE.md) 明确覆盖固定提交 fa39f24，历史模块未含许可证且该 PR 尚未合并。分发包保留声明、原 Apache 2.0 许可及各第三方依赖通知。本仓的许可证不替代或扩大 SDK 许可。
+
+## 受控下行（候选）
+- 不提供任意 HTTP 写入。仅显式控制模板 WLED set_power / set_brightness、SmartThings main switch、AirGradient ONE 旧3.x 本地亮度，后两者只有模拟测试，尚未完整平台验收。
+- WLED 已用真实 CE 隔离平台、官方 Agent、合成设备完成端到端： [52274917316](https://github.com/ThingsPanel/thingspanel-connector-http-poll/actions/runs/52274917316)、[52275994446](https://github.com/ThingsPanel/thingspanel-connector-http-poll/actions/runs/52275994446)。后端 PR [#323](https://github.com/ThingsPanel/thingspanel-backend-community/pull/323) 已合并，需正式含 owner API 的后端发行版及数据库迁移 028；旧平台不执行命令。未在真实设备/生产环境验收。
+- 该候选通过显式环境变量 `HTTP_POLL_MANAGED_CONTROL_TEST=true` 启用，仍要求管理身份、租户/绑定权限、最新路由、原子 claim、实际读回、complete、ACK；不能用测试配置绕过授权。当前正式安装清单仍默认不启用。
+- 合成设备测试不等于真实硬件验收；不修改能源并网/电池/计量等设备参数。

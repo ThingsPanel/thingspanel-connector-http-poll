@@ -93,20 +93,39 @@ for p in [*root.glob('notification-*.pem'),root/'internal.key']:
 PYOWN
 note 'PASS native Linux private file ownership (broker 1883:1883; root-only notification identities)' 
 step pull-official-images docker compose pull
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+  STAGE=candidate-backend-image
+  [[ "${TP819_CANDIDATE_BACKEND_IMAGE:-}" == "$TP819_PROJECT-backend:owner" ]]
+  docker image inspect "$TP819_CANDIDATE_BACKEND_IMAGE" >/dev/null
+  # Replace the backend service only; all other services use the pinned official images.
+  python3 - "$TP819_CANDIDATE_BACKEND_IMAGE" <<'PYCAND'
+import pathlib,sys
+p=pathlib.Path('docker-compose.yml'); s=p.read_text()
+old='  backend:\n    image: ${TP_BACKEND_IMAGE:-registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281}'
+assert s.count(old)==1
+p.write_text(s.replace(old,'  backend:\n    image: '+sys.argv[1],1))
+PYCAND
+  note 'PASS candidate backend image selected (not a stock CE control test)'
+fi
 step native-bootstrap python3 config/native/prepare.py --bootstrap
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+  STAGE=owner-schema
+  docker compose exec -T postgres psql -U postgres -d ThingsPanel -Atqc "SELECT to_regclass('public.broker_plugin_command_executions') IS NOT NULL" | grep -qx t
+  note 'PASS candidate owner schema installed by official bootstrap'
+fi
 step start-official-stack docker compose up -d --pull never --wait --wait-timeout 360
 step verify-official-platform python3 config/native/prepare.py --verify
 STAGE=platform-version
-python3 - <<'PY' > "$BASE/private/platform-version.log" 2>&1
-import json,urllib.request
+TP819_COMMAND_CONTROL_GATE="${TP819_COMMAND_CONTROL_GATE:-0}" python3 - <<'PY' > "$BASE/private/platform-version.log" 2>&1
+import json,urllib.request,os
 p='http://127.0.0.1:58140'
 op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 with op.open(p+'/api/v1/sys_version',timeout=15) as r: v=json.load(r)
-assert v.get('data',v).get('version')=='v1.4.9'
+assert v.get('data',v).get('version')==('v1.4.9-owner' if os.environ['TP819_COMMAND_CONTROL_GATE']=='1' else 'v1.4.9')
 with op.open(p+'/automation-core/v1/health',timeout=15) as r: h=json.load(r)
 assert h['status']=='ok' and h['database']=='ok'
 PY
-note 'PASS actual platform Web/native APIs, scheduler, notification authentication, backend API v1.4.9'
+note 'PASS actual platform Web/native APIs, scheduler, notification authentication, exact expected backend API version'
 # Validate the exact official AMD64 Agent binary against the signed release catalog, not a patched candidate.
 mkdir -m 700 "$BASE/private/trust" "$BASE/private/catalog"
 STAGE=official-agent-verification
@@ -195,4 +214,22 @@ grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current val
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
 note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
+note 'PASS baseline TELEMETRY acceptance (synthetic); control requires separately passing owner gate'
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+  for phase in actual-wled-command-binding actual-wled-command-dispatch; do
+    STAGE="$phase"
+    case "$phase" in
+      actual-wled-command-binding) fixture=managed_control.py ;;
+      actual-wled-command-dispatch)
+        step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+        STAGE="$phase"; fixture=control_dispatch.py ;;
+    esac
+    note "START $STAGE"
+    rc=0
+    python3 "$CI/$fixture" > "$BASE/private/$STAGE.log" 2>&1 || rc=$?
+    python3 "$CI/control_evidence.py" "$BASE/private/$STAGE.log" >> "$E"
+    if ((rc)); then exit "$rc"; fi
+    note "PASS $STAGE"
+  done
+  note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
+fi
