@@ -29,9 +29,9 @@ s,n=re.subn(r'(?m)^(    - )(\$\{(?:HTTP_PORT|TP_PORT_HTTP_ADAPTER|TP_PORT_MODBUS
 assert n==7,n
 assert s.endswith('    driver: bridge\n'); s+='    ipam:\n      config:\n      - subnet: 172.31.219.0/24\n'
 # Only the disposable stock backend points to the private, lab-only capture endpoint.
-backend_marker='  backend:\n'
-assert s.count(backend_marker)==1
-i=s.index(backend_marker);j=s.index('    environment:\n',i)+len('    environment:\n')
+backend_markers=list(re.finditer(r'(?m)^  backend:\n',s))
+assert len(backend_markers)==1
+i=backend_markers[0].start();j=s.index('    environment:\n',i)+len('    environment:\n')
 s=s[:j]+'    - GOTP_MARKET_BASE_URL=http://172.31.219.240:8080\n'+s[j:]
 f.write_text(s)
 password=secrets.token_hex(24)
