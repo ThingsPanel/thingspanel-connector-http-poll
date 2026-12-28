@@ -1,22 +1,17 @@
 package main
-import(
- "context"
- "encoding/json"
- "errors"
-"regexp"
- "time"
- sdk "github.com/thingspanel/device-connector-sdk-go"
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"time"
+
+	sdk "github.com/thingspanel/device-connector-sdk-go"
 )
-var ownerHashPattern=regexp.MustCompile(`^[a-f0-9]{64}package main
-import(
- "context"
- "encoding/json"
- "errors"
-"regexp"
- "time"
- sdk "github.com/thingspanel/device-connector-sdk-go"
-)
-)
+
+var ownerHashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
 type ownerCommandRequest struct {
  CommandID string `json:"command_id"`
  DeviceID string `json:"device_id"`
