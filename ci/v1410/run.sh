@@ -164,7 +164,17 @@ if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
 step exact-runtime-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
 note 'PASS actual activated container exact source image, UID/GID 65534:65534, read-only rootfs, all caps dropped, no new privileges, explicit fixture CIDR'
-step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
+STAGE=actual-tenant-discovery-bind
+note "START $STAGE"
+set +e
+python3 "$CI/p001_bind.py" > "$BASE/private/bind.log" 2>&1
+bind_rc=$?
+set -e
+grep -E '^(PASS T053 bind (registry and voucher form|exact template config|service access|external identity discovery|ten read-only model fields|model config|actual device)|DIAG T053 bind failure [A-Za-z]+ line=[0-9]+|DIAG T053 API (GET|POST) /api/v1/[a-z_/]+: (HTTP [0-9]+, code (None|[0-9]+)|returned code [0-9]+))$' "$BASE/private/bind.log" >> "$E" || true
+count=$(docker logs "$TP819_PROJECT-simulator" 2>&1 | grep -Fxc "T053_SYNTHETIC_POLL baseline" || true)
+note "DIAG T053 baseline simulator GET count $count"
+if ((bind_rc)); then exit "$bind_rc"; fi
+note "PASS $STAGE"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=actual-readback-unbind
 set +e

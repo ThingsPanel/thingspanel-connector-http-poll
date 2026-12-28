@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -186,5 +187,29 @@ func TestFreshnessRejectsPublishAndExpiredCacheThenRecovers(t *testing.T) {
 	h.runJob(ctx, h.jobs()[0])
 	if len(got) != 2 || len(statuses) != 6 || statuses[5] {
 		t.Fatal("expired cached sample published", got, statuses)
+	}
+}
+
+func TestFreshnessCozifyExactDraftVoucher(t *testing.T) {
+	raw, err := os.ReadFile("ci/v1410/T053-cozify.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Profiles []struct {
+			PollConfig map[string]any `json:"poll_config"`
+		} `json:"profiles"`
+	}
+	if err = json.Unmarshal(raw, &doc); err != nil || len(doc.Profiles) != 1 {
+		t.Fatal(err)
+	}
+	p := doc.Profiles[0].PollConfig
+	p["freshness"] = map[string]any{"mode": "timestamp", "max_age_seconds": 20}
+	p["endpoint"] = "http://172.31.219.240:8080/meter"
+	p["static_device_id"] = "TP819-COZIFY-LAB-1"
+	p["interval_seconds"] = 5
+	c, e := parseConfig(map[string]any{"poll_config": p})
+	if e != nil || len(c.Fields) != 10 {
+		t.Fatal("actual template voucher rejected", e)
 	}
 }
