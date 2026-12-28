@@ -4,6 +4,8 @@ TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit
 
 **当前交付状态：现有采集插件及设备模板已发布；控制升级在隔离的 CE 1.4.10 + 候选后端环境验证。WLED 开关、亮度、写后回读、重复命令防护通过；未验物理设备。默认保持采集，不启用命令。** 免费策略按 TP-819-v2，未设收费项。T001/T007 设备模板在 connector-kit 的首批交付目录维护，不另建插件仓库。本仓 examples 仅用于演示测试，不是重复设备模板。
 
+**1.1.1 尚未发布的候选：** 保留现有已审核 1.1.0 监测及候选后端控制范围，添加可选 freshness 与严格整数状态校验；正式 CE 1.4.10 默认关闭下行。当前正式签名默认目录 P001 仍为 1.0.1。候选代码及合成平台通过不等于正式镜像发布；见 [1.1.1 版本验收边界](docs/marketplace-1.1.1-candidate.md)。
+
 ## 1. 接入配置
 
 插件按 service-access 安装。租户将相应型号模板的 `poll_config` 对象序列化为 JSON，粘贴到服务接入表单的采集 JSON 字段，替换文档地址和设备标识；也接受机器导入的 `poll_config` 对象。认证留在接入点，不写入设备模板、仓库、发现结果或安装清单。
@@ -16,7 +18,8 @@ TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit
 | records_path | RFC 6901 JSON Pointer；空串表示响应根；目标可为对象或记录数组 |
 | device_id_path / static_device_id | 二选一；前者是相对记录的 Pointer，后者为手动指定稳定标识（仅单条记录）。单个 IAMMETER 多通道应使用不同静态 ID；APsystems 使用响应 deviceId |
 | name_path | 可选，相对记录 Pointer；默认使用设备标识 |
-| success_path / success_value | 可选，必须同时设置；检查根响应中字符串状态精确匹配，例如 APsystems `/message` 为 `SUCCESS`，避免 HTTP 200 但业务失败 |
+| success_path / success_value 或 success_value_integer | 可选，必须与二选一的字符串或 JSON 整数状态配对；严格匹配根响应，拒绝错误类型/缺失/不匹配。已有字符串模板不变。1.1.1 未发布候选。 |
+| freshness | 可选、默认不启用；按厂商文档指定真实 timestamp 或 age 和最大有效期，拒绝缺失、未来、过期及缓存失效样本。详见[候选说明](docs/source-guard-candidate.md)。 |
 | timestamp_path / timestamp_mode | 可选，设备观测时间 RFC3339、Unix 秒或 Unix 毫秒；未指定使用采集器 UTC 起始时间，不虚构设备时钟 |
 | fields | 至多 128 个 {key, path, scale, offset, unit, required}；key 仅字母数字下划线且字母开头；单位字段有值时按数字处理；默认 scale=1、offset=0、required=true；支持数字字符串、数字、JSON bool/string，缺失/null/无效必选字段不生成测量 |
 | sum_paths | 与 field.path 互斥，可将最多 16 个相对 JSON Pointer 数值相加，再应用倍率和偏移；任一必要项异常即失败 |
