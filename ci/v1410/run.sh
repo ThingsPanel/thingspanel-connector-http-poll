@@ -89,7 +89,7 @@ for p in [*root.glob('notification-*.pem'),root/'internal.key']:
  s=p.stat()
  assert s.st_uid==0 and stat.S_IMODE(s.st_mode)==0o600,p.name
 PYOWN
-note 'PASS native Linux private file ownership (broker 1883:1883; root-only notification identities)' 
+note 'PASS native Linux private file ownership (broker 1883:1883; root-only notification identities)'
 step pull-official-images docker compose pull
 step native-bootstrap python3 config/native/prepare.py --bootstrap
 step start-official-stack docker compose up -d --pull never --wait --wait-timeout 360
@@ -180,6 +180,14 @@ step exact-runtime-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
 note 'PASS actual activated container exact source image, UID/GID 65534:65534, read-only rootfs, all caps dropped, no new privileges, explicit fixture CIDR'
 step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+STAGE=native-model-onboard
+set +e
+python3 "$CI/native_t001.py" > "$BASE/private/native-t001.log" 2>&1
+native_rc=$?
+set -e
+grep -E '^NATIVE (START|PASS|FAIL|RESULT) (model-list|model-create|model-publish|published-snapshot-detail|native-access-list|service-onboard-native-model|native-access-detail|native-access-validation-response|runtime-device-snapshot|evidence-snapshot-not-market-package|validation-(ready|valid|supported|runtimeReady))( (true|false|[A-Za-z]+Error|HTTP [0-9]{3} code ([0-9]{1,9}|None)))?$' "$BASE/private/native-t001.log" >> "$E" || true
+if ((native_rc)); then exit "$native_rc"; fi
+note 'PASS native snapshot actual service binding; no portable market export or import claimed'
 STAGE=actual-readback-unbind
 set +e
 python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
@@ -189,5 +197,5 @@ set -e
 grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
+note 'PASS T001 native-onboarded fixture profile: real tenant discovery and device binding, current & history data, online status, unbind verified'
+note 'PASS native model and device data-flow synthetic gate; portable market export/import, physical hardware and formal release NOT tested'

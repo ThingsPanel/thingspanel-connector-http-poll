@@ -27,6 +27,7 @@ jobs:
           # Hand only the sanitized artifact and its directories back to runner.
           if sudo test -f "$TP819_EVIDENCE/acceptance.txt"; then
             sudo chown "$(id -u):$(id -g)" "$(dirname "$TP819_LAB_DIR")" "$TP819_EVIDENCE" "$TP819_EVIDENCE/acceptance.txt"
+            if sudo test -f "$TP819_EVIDENCE/native-proof.json"; then sudo chown "$(id -u):$(id -g)" "$TP819_EVIDENCE/native-proof.json"; fi
           fi
           exit "$rc"
       - name: Sanitized acceptance evidence (even on failure)
@@ -34,6 +35,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: P001-public-digest-v1410-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/${{ env.TP819_PROJECT }}/evidence/acceptance.txt
+          path: |
+            ${{ runner.temp }}/${{ env.TP819_PROJECT }}/evidence/acceptance.txt
+            ${{ runner.temp }}/${{ env.TP819_PROJECT }}/evidence/native-proof.json
           if-no-files-found: warn
           retention-days: 30
