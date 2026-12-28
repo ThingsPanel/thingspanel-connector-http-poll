@@ -1,0 +1,135 @@
+{
+  "model": {
+    "name": "WLED 监测与控制候选",
+    "fields": [
+      {
+        "kind": "TELEMETRY",
+        "identifier": "on",
+        "nameI18n": {
+          "default": "on"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "BOOL"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "brightness_raw",
+        "nameI18n": {
+          "default": "brightness_raw"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "INT"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "led_count",
+        "nameI18n": {
+          "default": "led_count"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "INT"
+        }
+      },
+      {
+        "kind": "TELEMETRY",
+        "identifier": "version",
+        "nameI18n": {
+          "default": "version"
+        },
+        "access": {
+          "read": true,
+          "write": false,
+          "observe": true
+        },
+        "valueType": {
+          "kind": "STRING"
+        }
+      },
+      {
+        "kind": "COMMAND",
+        "identifier": "set_power",
+        "nameI18n": {
+          "default": "开关"
+        },
+        "access": {
+          "read": false,
+          "write": true,
+          "observe": false
+        },
+        "parameters": {
+          "schemaVersion": 1,
+          "items": [
+            {
+              "identifier": "on",
+              "nameI18n": {
+                "default": "开关"
+              },
+              "valueType": {
+                "kind": "BOOL"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "COMMAND",
+        "identifier": "set_brightness",
+        "nameI18n": {
+          "default": "亮度"
+        },
+        "access": {
+          "read": false,
+          "write": true,
+          "observe": false
+        },
+        "parameters": {
+          "schemaVersion": 1,
+          "items": [
+            {
+              "identifier": "brightness",
+              "nameI18n": {
+                "default": "亮度"
+              },
+              "valueType": {
+                "kind": "INT",
+                "constraint": {
+                  "min": 1,
+                  "max": 255
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "resources": {
+    "profile": {
+      "author": "ThingsPanel",
+      "brand": "WLED",
+      "modelNumber": "WLED",
+      "tags": [],
+      "cover": "",
+      "version": "1.1.0"
+    },
+    "webChartConfig": null,
+    "appChartConfig": null
+  }
+}
