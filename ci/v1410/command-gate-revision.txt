@@ -1,1 +1,1 @@
-binding cancellation, WLED brightness CE, SmartThings readback, sanitized container startup diagnosis
+verified owner prerequisite; fail-closed controls, regression baseline CE telemetry remains available
