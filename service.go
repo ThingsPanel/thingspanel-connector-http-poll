@@ -45,6 +45,7 @@ type handler struct {
 	commandSlots    chan struct{}
  commandEndpoints [64]sync.Mutex
 	commandJournal  *commandJournal
+ commandOwner *ownerCommandClient
 	freshRoute      func(context.Context, string, string, string, map[string]any) bool
 	allowedCIDRs    []*net.IPNet
 	info            sdk.ConnectorInfo
@@ -438,15 +439,9 @@ func (h *handler) publishLocked(id string, b *binding, payload map[string]any, o
 				}
 			})
 			if !token.WaitTimeout(5*time.Second) || token.Error() != nil {
-				c.Disconnect(100)
-				b.client = nil
-				return errors.New("MQTT command subscription failed")
+				slog.Warn("managed command subscription unavailable; telemetry remains enabled")
 			}
-			if st, ok := token.(*mqtt.SubscribeToken); !ok || st.Result()[topic] != 1 {
-				c.Disconnect(100)
-				b.client = nil
-				return errors.New("MQTT command subscription rejected")
-			}
+			if st, ok := token.(*mqtt.SubscribeToken); !ok || st.Result()[topic] != 1 {slog.Warn("managed command subscription rejected; telemetry remains enabled") }
 		}
 	}
 	send := func(topic string, msg []byte) error {
