@@ -27,6 +27,7 @@ for task,file,profile_name,expected in [('T012', 'T012-evsewifi.json', 'status',
     cfg['interval_seconds']=10
     if cfg.get('static_device_id'):cfg['static_device_id']='TP819-LAB-'+task
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
+    assert len(voucher)<=999, "service access voucher exceeds platform capacity"
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})
     if not current.get('access_id'):
