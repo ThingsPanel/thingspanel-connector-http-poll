@@ -4,9 +4,9 @@ metadata:
   name: http-poll
   displayName: "HTTP 主动采集（只读）"
   connectorKey: http-poll
-  version: "1.0.0"
+  version: "1.0.1"
 spec:
-  image: registry.example.com/thingspanel/http-poll:1.0.0
+  image: registry.example.com/thingspanel/http-poll:1.0.1
   httpPort: 9001
   healthCheckPath: /health
   mqttTopicPrefix: "plugin/http-poll/"
@@ -18,7 +18,7 @@ spec:
     LOG_LEVEL: "info"
     SERVICE_SYNC_INTERVAL: "60s"
     # Operator must replace with actual approved device/API target CIDRs.
-    HTTP_POLL_ALLOWED_CIDRS: "192.0.2.10/32"
+    HTTP_POLL_ALLOWED_CIDRS: ""
   resources:
     cpuRequest: "100m"
     memoryRequest: "64Mi"

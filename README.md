@@ -96,3 +96,7 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 ## 许可证与依赖声明
 
 本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖；项目所有者在 SDK 仓库 [许可范围声明](https://github.com/ThingsPanel/device-connector-sdk-go/blob/b9d144ebf337200717dd606f10512f69ebc5607b/LICENSE_SCOPE.md) 明确覆盖固定提交 fa39f24，历史模块未含许可证且该 PR 尚未合并。分发包保留声明、原 Apache 2.0 许可及各第三方依赖通知。本仓的许可证不替代或扩大 SDK 许可。
+
+## 1.0.1 正式目录兼容性验证分支（测试候选，非正式发布）
+
+此前已审核 1.0.0 public digest 不变。本分支仅测试原版签名发布器要求的非 root UID/GID 65534:65534 和平台超管明确配置 CIDR。生产目录草案 `env_user.HTTP_POLL_ALLOWED_CIDRS` 无默认值、必填，拒绝 /0；实际 runtime 仍用既有严格 CIDR 解析及目标网络 guard。未设置时不启动托管插件。仅隔离实验台使用 fixture 172.31.219.240/32，不在正式目录固定该地址。正式 packager 的通用条目白名单尚需维护方审查针对性的安全扩展；本分支不修改任何正式目录/签名/生产安装器。候选镜像标签仅 candidate-1.0.1-<source SHA>，资源中心版本更新须另行审核。
