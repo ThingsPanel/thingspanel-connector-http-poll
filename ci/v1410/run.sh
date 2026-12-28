@@ -178,7 +178,15 @@ step lab-signing-key openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-
 step lab-public-root openssl pkey -in "$BASE/private/trust/lab-only-key.pem" -pubout -out "$BASE/private/trust/lab-only-root.pem"
 python3 - "$CI/catalog-entry.json" "$BASE/private/catalog-entry.json" "$IMAGE" <<'PY'
 import json,sys
-p=json.load(open(sys.argv[1])); p['image_id']=sys.argv[3]; json.dump(p,open(sys.argv[2],'w'))
+p=json.load(open(sys.argv[1])); p['image_id']=sys.argv[3]
+# For the separate stock CE compatibility test, install the public image at
+# marketplace version 1.1.0 with the default control setting OFF.
+import os
+if os.environ.get('TP819_STOCK_COMPAT_GATE')=='1':
+    assert os.environ.get('TP819_COMMAND_CONTROL_GATE','0')=='0'
+    p['env']=[v for v in p['env'] if not v.startswith('HTTP_POLL_MANAGED_CONTROL_TEST=')]
+    p['version']='1.1.0'
+json.dump(p,open(sys.argv[2],'w'))
 PY
 step lab-sign-catalog python3 tools/plugin_catalog.py publish --key "$BASE/private/trust/lab-only-key.pem" --out "$BASE/private/catalog" --version "$TP819_PROJECT" --plugin-file "$BASE/private/catalog-entry.json"
 step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BASE/private/trust/lab-only-root.pem" --catalog "$BASE/private/catalog/plugin-catalog.json"
