@@ -94,6 +94,7 @@ func reconcileOnce(ctx context.Context, platform *sdk.PlatformClient, h *handler
 			if b := h.bound[id]; b != nil {
 				n := value(dev, "device_number")
 				if b.platformNumber != n {
+ b.cancelLifetime();b.lifetime,b.cancelLifetime=context.WithCancel(context.Background())
 					if b.client != nil {
 						b.client.Disconnect(100)
 						b.client = nil
