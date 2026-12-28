@@ -1,8 +1,8 @@
 # ThingsPanel HTTP 主动采集插件（P001）
 
-TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit service-go 和 SDK v1.1.0。由插件主动请求经授权的 HTTP(S) **GET** JSON 接口，并按设备模板映射遥测。不是既有 HTTP POST 设备上报插件，也不是设备向旧 HTTP 插件长轮询命令的模式。
+免费基础插件。由插件主动请求经授权的 HTTP(S) **GET** JSON 接口，并按设备模板映射遥测。不是既有 HTTP POST 设备上报插件，也不是设备向旧 HTTP 插件长轮询命令的模式。
 
-**1.1.1 使用说明：** 保留原有采集能力，新增可选源数据有效期和严格整数业务状态校验。现行正式 CE 1.4.10 默认监测、不启用命令；WLED 与 AirGradient ONE 受管下行需要正式兼容后端、正确授权模型和设备授权。未做物理设备验收。 免费策略按 TP-819-v2，未设收费项。T001/T007 设备模板在 connector-kit 的首批交付目录维护，不另建插件仓库。本仓 examples 仅用于演示测试，不是重复设备模板。
+**1.1.1 使用说明：** 保留原有采集能力，新增可选源数据有效期和严格整数业务状态校验。现行正式 CE 1.4.10 默认监测、不启用命令；WLED 与 AirGradient ONE 受管下行需要正式兼容后端、正确授权模型和设备授权。免费使用；现场核对设备型号与固件。examples 仅供配置参考。
 
 详见 [1.1.1 安装与使用说明](docs/marketplace-1.1.1.md)，含不可变双架构镜像、现场配置、可选校验及控制兼容边界。通过管理员已审核的签名安装目录使用对应版本；未获正式发布的模板不应直接用于生产。
 
@@ -29,7 +29,7 @@ TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit
 
 ## 2. 采集、故障与资源控制
 
-启动时调用 SDK ServiceAccessList 读取服务绑定，平台通知触发重新对账，默认每 60s 重新读；绑定新增/配置更新/凭据轮换建立新 generation，旧工作结果丢弃；解绑后停止上报和 MQTT 会话。SDK 管理身份被拒绝时清空绑定并停止对账（需重启更新的托管身份）。非认证性的暂时管理接口失败保留最后成功绑定，因此上线前必须验证目标平台解绑通知和租户隔离。
+启动时调用 SDK ServiceAccessList 读取服务绑定，平台通知触发重新对账，正式安装每 10s 重新读（源码运行默认 60s）；绑定新增/配置更新/凭据轮换建立新 generation，旧工作结果丢弃；解绑后停止上报和 MQTT 会话。SDK 管理身份被拒绝时清空绑定并停止对账（需重启更新的托管身份）。非认证性的暂时管理接口失败保留最后成功绑定，因此上线前必须验证目标平台解绑通知和租户隔离。
 
 MQTT 通过平台分配的每设备 token 作为用户名连接 broker，QoS1 上报 `devices/telemetry`（包括 observed_at）、`devices/status/<device_id>`，在线 1、失败 0；缺失字段或 HTTP/JSON/业务失败时不写遥测，真实 0 保持 0。按精确配置及认证凭据隔离有界状态，每组缓存和间隔限制请求，429/503 Retry-After 与连续失败退避；最多 8 个活跃组、512 组状态、单次 JSON 4MiB / 10,000 记录，不因 MQTT 暂时失败缓存并重放旧测量。下一正常周期恢复连接与在线状态。多份不同映射配置可能产生各自请求，若设备限速严格请提高间隔。
 
@@ -38,7 +38,7 @@ MQTT 通过平台分配的每设备 token 作为用户名连接 broker，QoS1 �
 - 托管模式 **必须**设置运维下发的 `HTTP_POLL_ALLOWED_CIDRS`（逗号分隔，例如实际设备网段或单一目标 /32），不允许 /0，未配置时拒绝启动；非托管默认仅允许环回模拟器。连接前固定解析后校验目的地址，禁止 link-local、multicast、unspecified，禁用环境 HTTP 代理，不跟随重定向；TLS 使用标准证书校验。不得把容器、平台后端、管理网络或云元数据网段列入允许范围。
 - 内置 allowlist 是进程级，不等于多租户网络隔离。共享平台必须在目标环境创建**租户隔离设备网段/实例、网络出口策略及内部回调隔离**，限制可达接口与端口，只允许授权设备/API。不得向不受信任租户开放通用共享网络可达服务；未验该边界前禁止部署。
 - 正式环境的管理 token、设备 MQTT token 和第三方凭据分开管理；密码/令牌使用 HTTPS 端点，若具体厂商仅有本地 HTTP，应在隔离获准设备网络采集，不跨公网传输明文凭据。接口响应、错误 URL、认证凭据不写插件日志。
-- SDK 发现路由包含 voucher GET 查询参数，仅在受控平台内部网络开放，并使代理/访问日志过滤查询参数。真实 ThingsPanel 权限与 broker ACL 验证是单独验收门槛。
+- SDK 发现路由包含 voucher GET 查询参数，仅在受控平台内部网络开放，并使代理/访问日志过滤查询参数。平台权限及 broker ACL 由管理员配置并核对。
 
 ## 3. 本地运行（仅隔离模拟）
 
@@ -69,14 +69,14 @@ TP819_TEMPLATE_DIR=/path/to/connector-kit/artifacts/tp819-v2/batch01/templates \
   go test -v -run TestTP819Batch01TemplateProfiles
 ```
 
-## 4. 安装准备、平台正式验收门槛
+## 4. 安装配置
 
-`device-connector.yaml`、`plugin-catalog-entry.example.json` 是候选安装材料，稳定 ID/connectorKey/runtime 标识均为 http-poll。镜像、image_id、运行实例名和地址、broker ACL 前缀、允许目标 CIDR 均需目标运营方确认，不能原样当成可发布目录。安装镜像须按平台架构生成并验摘要和非 root 运行环境。发布前参考 Kit 的 `docs/publish-and-install.md` 受信签名流程，由维护方评审、签名和安装；控制升级在正式后端发布前仅可在经授权的隔离测试环境安装。
+`device-connector.yaml`、`plugin-catalog-entry.example.json` 是安装配置示例，稳定 ID/connectorKey/runtime 标识均为 http-poll。镜像、image_id、运行实例名和地址、broker ACL 前缀、允许目标 CIDR 均需目标运营方确认，不能原样当成可发布目录。安装镜像须按平台架构生成并验摘要和非 root 运行环境。安装请使用 ThingsPanel 已批准的正式签名目录；控制必须使用正式支持受管命令授权的兼容后端。
 
 ```bash
-# 本地候选镜像生成命令（本次不执行真实部署/推送）
-docker build --build-arg APP=connector -t http-poll:1.0.0-local .
-docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
+# 本地开发构建示例，不用于正式安装
+docker build --build-arg APP=connector -t http-poll:1.1.1-local .
+docker image inspect --format '{{.Id}}' http-poll:1.1.1-local
 ```
 
 运行时：
@@ -84,10 +84,10 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 - CONNECTOR_SERVICE_IDENTIFIER=http-poll；平台签发的 CONNECTOR_INSTANCE_ID 和 TP_PLUGIN_RUNTIME_TOKEN(_FILE)
 - THINGSPANEL_BACKEND_URL、TP_MQTT_BROKER（受管内部服务）
 - HTTP_POLL_ALLOWED_CIDRS（运维设置精确网络边界）
-- SERVICE_SYNC_INTERVAL（>=5s；默认 60s）
-- 服务回调内部 9001；健康路径 /health；MQTT ACL 实际前缀由平台核验，候选 plugin/http-poll/
+- SERVICE_SYNC_INTERVAL（正式安装为 10s；源码运行默认 60s，最小 5s）
+- 服务回调内部 9001；健康路径 /health；正式目录的 MQTT ACL 前缀为 plugin/http-poll/
 
-导入设备模板后，租户配置接入点、发现/选择设备、绑定到只读物模型、核对设备详情遥测；在目标测试环境分别验正常值/0/异常、更新凭据、解绑与离线恢复、不同租户隔离、接口错误/限流、平台通知、健康、安装器非 root 与 broker ACL，再做真机型号字段/单位/方向/时间对照。只读模板无需写入；控制模板须对应验证的型号与操作。
+导入设备模板后，租户配置接入点、发现/选择设备、绑定到只读物模型、核对设备详情遥测；配置时核对正常值、零值、异常恢复、身份和授权隔离，以及实际设备字段、单位、方向与时间。只读模板无需写入；控制模板须对应验证的型号与操作。
 
 ## 5. 依赖、溯源与许可
 
@@ -102,7 +102,7 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 
 ## 受管下行兼容边界
 
-现行正式 CE 1.4.10 默认关闭下行，仅使用监测。WLED 开关/亮度、AirGradient ONE 旧 3.x 显示/LED 亮度须等待包含正式 owner 命令授权接口（后端 PR #323 与迁移 028）的兼容底座，以及匹配且授权的控制模型；不得在旧底座强行启用。只在独立读回目标一致并取得平台确认时视为命令成功。SmartThings 控制不列入支持范围，不提供通用 HTTP 写入。真机尚未验收。
+现行正式 CE 1.4.10 默认关闭下行，仅使用监测。WLED 开关/亮度、AirGradient ONE 旧 3.x 显示/LED 亮度仅在具备受管命令授权接口及迁移 028 的正式兼容后端启用，同时要求匹配且授权的控制模型；不得在旧底座强行启用。只在独立读回目标一致并取得平台确认时视为命令成功。SmartThings 控制不列入支持范围，不提供通用 HTTP 写入。实际设备型号、固件及授权条件需现场核对。
 
 ## 可选数据源有效期与整型状态校验
 
