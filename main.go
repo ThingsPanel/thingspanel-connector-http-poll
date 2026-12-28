@@ -32,14 +32,14 @@ func main() {
 	if info.BackendURL != "" && os.Getenv("HTTP_POLL_MANAGED_CONTROL_TEST") == "true" {
 		j, e := openCommandJournal(os.Getenv("HTTP_POLL_COMMAND_JOURNAL"))
 		if e != nil {
-			slog.Error("command journal unavailable")
-			os.Exit(1)
-		}
+			slog.Warn("managed controls disabled; command journal unavailable; telemetry remains enabled")
+		} else {
 		h.commandJournal = j
 		h.managedControl = true
 		h.freshRoute = func(ctx context.Context, id, number, token string, cfg map[string]any) bool {
 			return freshPlatformRoute(ctx, server.Platform(), id, number, token, cfg)
 		}
+ }
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
