@@ -48,7 +48,7 @@ note "P001 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, n
 # public index. Default source acceptance remains unchanged.
 case "${TP819_PUBLIC_DIGEST_SMOKE:-0}" in
   0) note "source $(git rev-parse HEAD)" ;;
-  1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public P001 v1.0.0 digest, published source cb80cab0f874824e4af2f2d309614c023914072f" ;;
+  1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public P001 1.1.0-rc.1 digest, published source 469240f7e83ebd493c1e26fa5d060961c802355d" ;;
   *) exit 2 ;;
 esac
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
@@ -151,15 +151,15 @@ note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d0
 # No registry login, push, publication, or marketplace calls. In the
 # dedicated smoke job use a content-addressed public image, never rebuild it.
 if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
-  PUBLIC_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:266edf92fdd7b0104afc40176ef2ff5b7d3c683fee127dd9fbe21eba9aae77ed'
-  PUBLIC_AMD64_CONFIG='sha256:8d39861c6c558ccc4b2f45a308a5ebff877abedb209693a746953ef8e9127cf8'
+  PUBLIC_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:759e77b76af9941b904c61cc953ec90aa2fbbf22f3e2404727827888d50504fd'
+  PUBLIC_AMD64_CONFIG='sha256:c6526031d532662641febb80f669357f66766830579af6fd7b32b35dd5e64391'
   step verify-anonymous-public-manifests python3 "$CI/verify_public_manifest.py"
   step pull-exact-public-image docker pull --platform linux/amd64 "$PUBLIC_REF"
   STAGE=public-image-config-pin
   IMAGE=$(docker image inspect "$PUBLIC_REF" --format '{{.Id}}')
   [[ "$IMAGE" == "$PUBLIC_AMD64_CONFIG" ]]
   note "PASS exact public index $PUBLIC_REF"
-  note 'PASS public linux/amd64 child manifest sha256:bf95223a2ff306dff2bdc051372cda624a3bc8a23c877b182f3f015238a1347c'
+  note 'PASS public linux/amd64 child manifest sha256:bc2670dfef072bda2681d0f6204ea559091b74d338f5a41807fb6e5b9291cf6e'
   note "PASS public linux/amd64 image config ID $IMAGE"
 else
   step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
