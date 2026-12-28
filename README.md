@@ -2,9 +2,9 @@
 
 TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit service-go 和 SDK v1.1.0。由插件主动请求经授权的 HTTP(S) **GET** JSON 接口，并按设备模板映射遥测。不是既有 HTTP POST 设备上报插件，也不是设备向旧 HTTP 插件长轮询命令的模式。
 
-**当前交付状态：现有采集插件及设备模板已发布；控制升级在隔离的 CE 1.4.10 + 候选后端环境验证。WLED 开关、亮度、写后回读、重复命令防护通过；未验物理设备。默认保持采集，不启用命令。** 免费策略按 TP-819-v2，未设收费项。T001/T007 设备模板在 connector-kit 的首批交付目录维护，不另建插件仓库。本仓 examples 仅用于演示测试，不是重复设备模板。
+**1.1.1 使用说明：** 保留原有采集能力，新增可选源数据有效期和严格整数业务状态校验。现行正式 CE 1.4.10 默认监测、不启用命令；WLED 与 AirGradient ONE 受管下行需要正式兼容后端、正确授权模型和设备授权。未做物理设备验收。 免费策略按 TP-819-v2，未设收费项。T001/T007 设备模板在 connector-kit 的首批交付目录维护，不另建插件仓库。本仓 examples 仅用于演示测试，不是重复设备模板。
 
-**1.1.1 尚未发布的候选：** 保留现有已审核 1.1.0 监测及候选后端控制范围，添加可选 freshness 与严格整数状态校验；正式 CE 1.4.10 默认关闭下行。当前正式签名默认目录 P001 仍为 1.0.1。候选代码及合成平台通过不等于正式镜像发布；见 [1.1.1 版本验收边界](docs/marketplace-1.1.1-candidate.md)。
+详见 [1.1.1 安装与使用说明](docs/marketplace-1.1.1.md)，含不可变双架构镜像、现场配置、可选校验及控制兼容边界。通过管理员已审核的签名安装目录使用对应版本；未获正式发布的模板不应直接用于生产。
 
 ## 1. 接入配置
 
@@ -18,8 +18,8 @@ TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit
 | records_path | RFC 6901 JSON Pointer；空串表示响应根；目标可为对象或记录数组 |
 | device_id_path / static_device_id | 二选一；前者是相对记录的 Pointer，后者为手动指定稳定标识（仅单条记录）。单个 IAMMETER 多通道应使用不同静态 ID；APsystems 使用响应 deviceId |
 | name_path | 可选，相对记录 Pointer；默认使用设备标识 |
-| success_path / success_value 或 success_value_integer | 可选，必须与二选一的字符串或 JSON 整数状态配对；严格匹配根响应，拒绝错误类型/缺失/不匹配。已有字符串模板不变。1.1.1 未发布候选。 |
-| freshness | 可选、默认不启用；按厂商文档指定真实 timestamp 或 age 和最大有效期，拒绝缺失、未来、过期及缓存失效样本。详见[候选说明](docs/source-guard-candidate.md)。 |
+| success_path / success_value 或 success_value_integer | 可选，必须与二选一的字符串或 JSON 整数状态配对；严格匹配根响应，拒绝错误类型/缺失/不匹配。已有字符串模板不变。1.1.1 新增。 |
+| freshness | 可选、默认不启用；按厂商文档指定真实 timestamp 或 age 和最大有效期，拒绝缺失、未来、过期及缓存失效样本。详见[使用说明](docs/marketplace-1.1.1.md#新功能数据源有效期)。 |
 | timestamp_path / timestamp_mode | 可选，设备观测时间 RFC3339、Unix 秒或 Unix 毫秒；未指定使用采集器 UTC 起始时间，不虚构设备时钟 |
 | fields | 至多 128 个 {key, path, scale, offset, unit, required}；key 仅字母数字下划线且字母开头；单位字段有值时按数字处理；默认 scale=1、offset=0、required=true；支持数字字符串、数字、JSON bool/string，缺失/null/无效必选字段不生成测量 |
 | sum_paths | 与 field.path 互斥，可将最多 16 个相对 JSON Pointer 数值相加，再应用倍率和偏移；任一必要项异常即失败 |
@@ -100,12 +100,10 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 
 本插件的第一方代码按 Apache-2.0 许可；第三方依赖保留各自的许可证及声明，见 `LICENSE`、`NOTICE` 和 `licenses/`。SDK v1.1.0 是独立依赖；项目所有者在 SDK 仓库 [许可范围声明](https://github.com/ThingsPanel/device-connector-sdk-go/blob/01080bb994fe7c1f882da1a1d90f127b42854413/LICENSE_SCOPE.md) 明确覆盖固定提交 fa39f24；历史模块未含许可证，PR #1 已合并至 01080bb994fe7c1f882da1a1d90f127b42854413，原 b9d144ebf337200717dd606f10512f69ebc5607b 审核副本与合并后的许可字节一致。分发包保留声明、原 Apache 2.0 许可及各第三方依赖通知。本仓的许可证不替代或扩大 SDK 许可。
 
-## 受控下行（候选）
-- 不提供任意 HTTP 写入。仅显式控制模板 WLED set_power / set_brightness、SmartThings main switch、AirGradient ONE 旧3.x 本地亮度，后两者只有模拟测试，尚未完整平台验收。
-- WLED 已用真实 CE 隔离平台、官方 Agent、合成设备完成端到端： [52274917316](https://github.com/ThingsPanel/thingspanel-connector-http-poll/actions/runs/52274917316)、[52275994446](https://github.com/ThingsPanel/thingspanel-connector-http-poll/actions/runs/52275994446)。后端 PR [#323](https://github.com/ThingsPanel/thingspanel-backend-community/pull/323) 已合并，需正式含 owner API 的后端发行版及数据库迁移 028；旧平台不执行命令。未在真实设备/生产环境验收。
-- 该候选通过显式环境变量 `HTTP_POLL_MANAGED_CONTROL_TEST=true` 启用，仍要求管理身份、租户/绑定权限、最新路由、原子 claim、实际读回、complete、ACK；不能用测试配置绕过授权。当前正式安装清单仍默认不启用。
-- 合成设备测试不等于真实硬件验收；不修改能源并网/电池/计量等设备参数。
+## 受管下行兼容边界
 
-## 可选数据源有效期与整型状态校验（未发布候选）
+现行正式 CE 1.4.10 默认关闭下行，仅使用监测。WLED 开关/亮度、AirGradient ONE 旧 3.x 显示/LED 亮度须等待包含正式 owner 命令授权接口（后端 PR #323 与迁移 028）的兼容底座，以及匹配且授权的控制模型；不得在旧底座强行启用。只在独立读回目标一致并取得平台确认时视为命令成功。SmartThings 控制不列入支持范围，不提供通用 HTTP 写入。真机尚未验收。
 
-参见 [独立校验候选及历史验收边界](docs/source-guard-candidate.md)。
+## 可选数据源有效期与整型状态校验
+
+参见 [1.1.1 安装与使用说明](docs/marketplace-1.1.1.md)。
