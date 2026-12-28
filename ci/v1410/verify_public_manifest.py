@@ -2,10 +2,10 @@
 import hashlib, json, urllib.parse, urllib.request
 
 repo = 'thingspanel/thingspanel-connector-http-poll'
-index_pin = 'sha256:266edf92fdd7b0104afc40176ef2ff5b7d3c683fee127dd9fbe21eba9aae77ed'
+index_pin = 'sha256:759e77b76af9941b904c61cc953ec90aa2fbbf22f3e2404727827888d50504fd'
 expected = {
-    'amd64': ('sha256:bf95223a2ff306dff2bdc051372cda624a3bc8a23c877b182f3f015238a1347c','sha256:8d39861c6c558ccc4b2f45a308a5ebff877abedb209693a746953ef8e9127cf8'),
-    'arm64': ('sha256:f95f850d3bb79bdba84fc2bfe6608a60e3c0fbf2b206768c67e8ca511a43783a','sha256:699d0fd800fd0b60a419abe16702ba7f9190b771717ebfa7c5e4af1208974800'),
+    'amd64': ('sha256:bc2670dfef072bda2681d0f6204ea559091b74d338f5a41807fb6e5b9291cf6e','sha256:c6526031d532662641febb80f669357f66766830579af6fd7b32b35dd5e64391'),
+    'arm64': ('sha256:86693cf8a739239e2902d2731776e82cf2aed615ad6f20d578c83321a9b2456f','sha256:60fd11cb0881a9f606b0b502d60cbc309857b339db51f907ad407aaaa1d3529e'),
 }
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
