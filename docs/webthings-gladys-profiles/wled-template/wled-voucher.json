@@ -1,0 +1,16 @@
+{
+  "poll_config": {
+    "endpoint": "http://127.0.0.1:18081/json",
+    "auth": {"type": "none"},
+    "interval_seconds": 30,
+    "records_path": "",
+    "device_id_path": "/info/mac",
+    "name_path": "/info/name",
+    "fields": [
+      {"key": "on", "path": "/state/on"},
+      {"key": "brightness_raw", "path": "/state/bri"},
+      {"key": "led_count", "path": "/info/leds/count"},
+      {"key": "version", "path": "/info/ver", "required": false}
+    ]
+  }
+}

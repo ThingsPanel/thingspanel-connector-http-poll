@@ -1,0 +1,4 @@
+=== RUN   TestSmartThingsReadOnlyProfile
+--- PASS: TestSmartThingsReadOnlyProfile (0.01s)
+PASS
+ok  	_/tmp/smartthings-check	0.038s
