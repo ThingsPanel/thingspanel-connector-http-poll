@@ -36,11 +36,14 @@ type binding struct {
 	platformNumber string
 	lastSeq        uint64
 	client         mqtt.Client
+ lifetime context.Context
+ cancelLifetime context.CancelFunc
 }
 type handler struct {
 	enableControl   bool
 	managedControl  bool
 	commandSlots    chan struct{}
+ commandEndpoints [64]sync.Mutex
 	commandJournal  *commandJournal
 	freshRoute      func(context.Context, string, string, string, map[string]any) bool
 	allowedCIDRs    []*net.IPNet
@@ -240,11 +243,10 @@ func (h *handler) OnDeviceAdd(_ context.Context, req sdk.DeviceAddRequest) error
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if old := h.bound[req.DeviceID]; old != nil && old.client != nil {
-		old.client.Disconnect(100)
-	}
+	if old := h.bound[req.DeviceID]; old != nil { old.cancelLifetime(); if old.client != nil { old.client.Disconnect(100) } }
 	h.nextGeneration++
-	h.bound[req.DeviceID] = &binding{config: c, raw: clone(req.DeviceConfig), remoteID: remote, token: req.AccessToken, generation: h.nextGeneration}
+	life,cancel:=context.WithCancel(context.Background())
+ h.bound[req.DeviceID] = &binding{config: c, raw: clone(req.DeviceConfig), remoteID: remote, token: req.AccessToken, generation: h.nextGeneration,lifetime:life,cancelLifetime:cancel}
 	return nil
 }
 func (h *handler) OnConfigUpdate(ctx context.Context, req sdk.ConfigUpdateRequest) error {
@@ -263,9 +265,7 @@ func (h *handler) OnConfigUpdate(ctx context.Context, req sdk.ConfigUpdateReques
 func (h *handler) OnDeviceDelete(_ context.Context, req sdk.DeviceDeleteRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if old := h.bound[req.DeviceID]; old != nil && old.client != nil {
-		old.client.Disconnect(100)
-	}
+	if old := h.bound[req.DeviceID]; old != nil {old.cancelLifetime();if old.client != nil {old.client.Disconnect(100)}}
 	delete(h.bound, req.DeviceID)
 	return nil
 }
@@ -291,6 +291,7 @@ func (h *handler) clearBindings() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for id, b := range h.bound {
+ b.cancelLifetime()
 		if b.client != nil {
 			b.client.Disconnect(100)
 		}
