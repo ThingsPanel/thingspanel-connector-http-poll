@@ -24,6 +24,9 @@ assert repeat['message_id']==mid
 assert fixture()['writes']==1
 print('PASS durable API duplicate command ID and no extra fixture write')
 
+# The connector intentionally rate-limits commands to one per endpoint per two seconds.
+# A new distinct command is not a retry; wait beyond the production limit.
+time.sleep(3)
 brightness=api('POST','/api/v1/command/datas/pub',tenant,{'device_id':device,'identify':'set_brightness','value':'{"brightness":155}', 'idempotency_key':'fixture-brightness-one','ack_timeout_seconds':30,'expires_at':int((time.time()+90)*1000)})
 for _ in range(50):
     status=api('GET','/api/v1/command/datas/status/'+brightness['message_id'],tenant)
