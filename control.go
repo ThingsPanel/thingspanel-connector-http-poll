@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -161,7 +162,8 @@ func (h *handler) executeCommand(ctx context.Context, req sdk.CommandRequest, re
 		h.mu.Unlock()
 		return fail("unknown binding")
 	}
-	c, remote, generation := b.config, b.remoteID, b.generation
+	c, remote, generation,life := b.config, b.remoteID, b.generation,b.lifetime
+number,token,cfg:=b.platformNumber,b.token,clone(b.raw)
 	h.mu.Unlock()
 	if c.ControlProfile == "" {
 		return fail("read-only binding")
@@ -182,14 +184,10 @@ func (h *handler) executeCommand(ctx context.Context, req sdk.CommandRequest, re
 	if err != nil {
 		return fail("control state unavailable")
 	}
-	state.mu.Lock()
-	defer state.mu.Unlock()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	b = h.bound[req.DeviceID]
-	if b == nil || b.generation != generation {
-		return fail("binding changed")
-	}
+	endpointHash:=sha256.Sum256([]byte(u.Scheme+"://"+u.Host+u.Path)); stripe:=&h.commandEndpoints[endpointHash[0]%64]; stripe.Lock();defer stripe.Unlock()
+ state.mu.Lock();defer state.mu.Unlock()
+ current:=func()bool{ h.mu.Lock();defer h.mu.Unlock(); b:=h.bound[req.DeviceID];return b!=nil&&b.generation==generation&&life.Err()==nil }
+ if !current() {return fail("binding changed")}
 	if time.Now().Before(state.nextCommand) {
 		return fail("command rate limit")
 	}
@@ -198,7 +196,8 @@ func (h *handler) executeCommand(ctx context.Context, req sdk.CommandRequest, re
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(c.TimeoutSeconds)*time.Second)
 	defer cancel()
-	samples, err := poll(ctx, c, state.client, time.Now())
+ stop:=context.AfterFunc(life,cancel);defer stop()
+ samples, err := poll(ctx, c, state.client, time.Now())
 	if err != nil || len(samples) != 1 || samples[0].ID != remote || samples[0].Err != nil {
 		return fail("device identity or readback unavailable")
 	}
@@ -206,7 +205,10 @@ func (h *handler) executeCommand(ctx context.Context, req sdk.CommandRequest, re
 	if _, ok := samples[0].Values[key]; !ok {
 		return fail("device field unavailable")
 	}
-	state.nextCommand = time.Now().Add(2 * time.Second)
+	if !current() || ctx.Err()!=nil {return fail("binding changed before write")}
+ if requestedGeneration!=0 && (!h.managedControl || h.freshRoute==nil || !h.freshRoute(ctx,req.DeviceID,number,token,cfg)) {return fail("binding authorization changed before write")}
+ if !current() || ctx.Err()!=nil {return fail("binding changed before write")}
+ state.nextCommand = time.Now().Add(2 * time.Second)
 	if err := postControl(ctx, c, state.client, u, payload); err != nil {
 		state.next = time.Time{}
 		return fail(err.Error())
@@ -216,7 +218,7 @@ func (h *handler) executeCommand(ctx context.Context, req sdk.CommandRequest, re
 		samples, err = poll(ctx, c, state.client, time.Now())
 		if err == nil && len(samples) == 1 && samples[0].ID == remote && samples[0].Err == nil {
 			got := samples[0].Values[key]
-			if reflect.DeepEqual(got, expected) {
+			if reflect.DeepEqual(got, expected) && current() && ctx.Err()==nil {
 				// A successful readback is evidence of matching state, not proof of causal execution.
 				return sdk.CommandResponse{OK: true, Message: "requested state verified by independent GET"}, nil
 			}
