@@ -216,51 +216,20 @@ note 'PASS actual-readback-unbind'
 note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
 note 'PASS baseline TELEMETRY acceptance (synthetic); control requires separately passing owner gate'
 if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
- STAGE=actual-wled-command-binding
- set +e
- python3 "$CI/managed_control.py" > "$BASE/private/$STAGE.log" 2>&1
- rc=$?
- set -e
- grep -E '^(CHECK (login|plugin-info|config-built|service-access|discovery|model-created|model-published|snapshot|config-created|config-read|config-bound|device-bound)|PASS actual native model published and WLED synthetic service binding)
- step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
- STAGE=actual-wled-command-dispatch
- set +e
- python3 "$CI/control_dispatch.py" > "$BASE/private/$STAGE.log" 2>&1
- rc=$?
- set -e
- grep -E '^(PASS (broker owner-routed exact command, synthetic WLED POST and readback, actual platform success ACK|durable API duplicate command ID and no extra fixture write|real CE WLED brightness command and fixture state changed)|RuntimeError: isolated (command|brightness command) (failed: (failed|device_reported_failure|expired|cancelled)|receipt timed out))
- note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
-fi
- "$BASE/private/$STAGE.log" >> "$E" || true
- # lab_api emits only fixed HTTP method/path, numeric HTTP status and application code.
- grep -E '^RuntimeError: (GET|POST|PUT) /api/v[12]/[a-zA-Z0-9_/-]+: (HTTP [0-9]{3}, code (None|[0-9]+)|returned code [0-9]+)
- step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
- step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
- note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
-fi
- "$BASE/private/$STAGE.log" | sed -E 's@[0-9a-f]{8}-[0-9a-f-]{27,36}@<id>@g' >> "$E" || true
- if ((rc)); then exit "$rc"; fi
- note "PASS $STAGE"
- step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
- step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
- note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
-fi
- "$BASE/private/$STAGE.log" >> "$E" || true
- if ((rc)); then exit "$rc"; fi
- note "PASS $STAGE"
- note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
-fi
- "$BASE/private/$STAGE.log" >> "$E" || true
- # lab_api emits only fixed HTTP method/path, numeric HTTP status and application code.
- grep -E '^RuntimeError: (GET|POST|PUT) /api/v[12]/[a-zA-Z0-9_/-]+: (HTTP [0-9]{3}, code (None|[0-9]+)|returned code [0-9]+)
- step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
- step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
- note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
-fi
- "$BASE/private/$STAGE.log" | sed -E 's@[0-9a-f]{8}-[0-9a-f-]{27,36}@<id>@g' >> "$E" || true
- if ((rc)); then exit "$rc"; fi
- note "PASS $STAGE"
- step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
- step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
- note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
+  for phase in actual-wled-command-binding actual-wled-command-dispatch; do
+    STAGE="$phase"
+    case "$phase" in
+      actual-wled-command-binding) fixture=managed_control.py ;;
+      actual-wled-command-dispatch)
+        step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+        STAGE="$phase"; fixture=control_dispatch.py ;;
+    esac
+    note "START $STAGE"
+    rc=0
+    python3 "$CI/$fixture" > "$BASE/private/$STAGE.log" 2>&1 || rc=$?
+    python3 "$CI/control_evidence.py" "$BASE/private/$STAGE.log" >> "$E"
+    if ((rc)); then exit "$rc"; fi
+    note "PASS $STAGE"
+  done
+  note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
 fi
