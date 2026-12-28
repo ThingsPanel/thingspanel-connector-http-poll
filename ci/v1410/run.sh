@@ -161,6 +161,14 @@ if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   note "PASS exact public index $PUBLIC_REF"
   note 'PASS public linux/amd64 child manifest sha256:bc2670dfef072bda2681d0f6204ea559091b74d338f5a41807fb6e5b9291cf6e'
   note "PASS public linux/amd64 image config ID $IMAGE"
+  if [[ "${TP819_UPGRADE_GATE:-0}" == 1 ]]; then
+    NEW_IMAGE="$IMAGE"
+    OLD_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:19a12d71a2304f053565dca6bb71601098677d6561a16878e0b1705693279c7b'
+    step pull-old-public-image docker pull --platform linux/amd64 "$OLD_REF"
+    IMAGE=$(docker image inspect "$OLD_REF" --format '{{.Id}}')
+    [[ "$IMAGE" == 'sha256:dffd4eaac1ee47b0268441d29ffd5a9dc06c5c2f48b1198c03fb18f57ae74463' ]]
+    note "PASS prior public 1.0.1 image config $IMAGE"
+  fi
 else
   step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
   IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
@@ -185,7 +193,7 @@ import os
 if os.environ.get('TP819_STOCK_COMPAT_GATE')=='1':
     assert os.environ.get('TP819_COMMAND_CONTROL_GATE','0')=='0'
     p['env']=[v for v in p['env'] if not v.startswith('HTTP_POLL_MANAGED_CONTROL_TEST=')]
-    p['version']='1.1.0'
+    p['version']='1.0.1' if os.environ.get('TP819_UPGRADE_GATE')=='1' else '1.1.0'
 json.dump(p,open(sys.argv[2],'w'))
 PY
 step lab-sign-catalog python3 tools/plugin_catalog.py publish --key "$BASE/private/trust/lab-only-key.pem" --out "$BASE/private/catalog" --version "$TP819_PROJECT" --plugin-file "$BASE/private/catalog-entry.json"
@@ -212,6 +220,29 @@ if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
 fi
 step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+if [[ "${TP819_UPGRADE_GATE:-0}" == 1 ]]; then
+  step capture-existing-1-0-1-bindings python3 "$CI/upgrade_check.py" before
+  step verify-running-old-image python3 "$CI/verify_running_image.py" "$IMAGE"
+  note 'PASS 1.0.1 bound devices and historical samples captured'
+  sleep 2
+  # Replace only the isolated lab's signed catalog, preserve Agent state,
+  # database, tenant bindings and credentials, then use normal config API.
+  python3 - "$BASE/private/catalog-entry.json" "$BASE/private/catalog-entry-upgrade.json" "$NEW_IMAGE" <<'PYUPG'
+import json,sys,os,time,pathlib
+p=json.load(open(sys.argv[1]));assert p['version']=='1.0.1'
+p['version']='1.1.0';p['image_id']=sys.argv[3];assert not any(v.startswith('HTTP_POLL_MANAGED_CONTROL_TEST=') for v in p['env'])
+json.dump(p,open(sys.argv[2],'w'))
+cut=pathlib.Path(os.environ['TP819_LAB_DIR'])/'upgrade-cut.json';cut.write_text(json.dumps({'time':time.time()}));cut.chmod(0o600)
+PYUPG
+  step sign-updated-catalog python3 tools/plugin_catalog.py publish --key "$BASE/private/trust/lab-only-key.pem" --out "$BASE/private/catalog" --version "$TP819_PROJECT-upgraded" --plugin-file "$BASE/private/catalog-entry-upgrade.json"
+  step verify-updated-catalog python3 tools/plugin_catalog.py verify --trust-root "$BASE/private/trust/lab-only-root.pem" --catalog "$BASE/private/catalog/plugin-catalog.json"
+  step restart-agent-catalog python3 tools/agent_host.py up --stack-dir "$PWD" --agent-dir "$PWD/.tp-agent" --agent-bin "$BASE/private/tp-agent-linux-amd64" --catalog "$BASE/private/catalog/plugin-catalog.json" --trust-root "$BASE/private/trust/lab-only-root.pem" --agent-image 'registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281' --network "${TP819_PROJECT}_thingspanel_network" --defer-scope-watcher
+  step apply-1-1-0-config python3 "$CI/upgrade_check.py" apply
+  step verify-exact-new-image python3 "$CI/verify_running_image.py" "$NEW_IMAGE"
+  step refresh-upgraded-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+  step inspect-existing-device-history python3 "$CI/upgrade_check.py" after
+  note 'PASS same installation ID, new generation, exact 1.1.0 image, same device IDs, old history and fresh telemetry'
+fi
 STAGE=actual-readback-unbind
 set +e
 python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
