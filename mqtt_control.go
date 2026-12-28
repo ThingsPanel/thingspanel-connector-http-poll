@@ -56,7 +56,9 @@ func openCommandJournal(path string) (*commandJournal, error) {
 	if len(j.records) > 4096 {
 		return nil, errors.New("command journal over capacity")
 	}
-	return j, nil
+	// Probe actual writable durable storage at startup. No control readiness from a readable-only path.
+ if err:=j.persistLocked();err!=nil{return nil,err}
+ return j, nil
 }
 func (j *commandJournal) persistLocked() error {
 	raw, e := json.Marshal(j.records)
