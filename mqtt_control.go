@@ -205,7 +205,7 @@ func decodeUniqueObject(d *json.Decoder, obj map[string]any) error {
 	return nil
 }
 func (h *handler) receiveCommand(client mqtt.Client, id string, gen uint64, topic string, body []byte, retained, dup bool) {
-	if retained || !h.managedControl || h.commandJournal == nil || h.freshRoute == nil {
+	if retained || !h.managedControl || (h.commandJournal == nil && h.commandOwner==nil) || h.freshRoute == nil {
 		return
 	}
 	h.mu.Lock()
@@ -240,11 +240,12 @@ func (h *handler) receiveCommand(client mqtt.Client, id string, gen uint64, topi
 	sum := sha256.Sum256(body)
 	key := id + ":" + cmdID
 	digest := hex.EncodeToString(sum[:])
-	rec, execute, err := h.commandJournal.begin(key, digest, dup)
+	result:=1
+ if h.commandOwner!=nil { var ok bool; result,ok=h.ownerExecute(ctx,id,gen,cmdID,digest,cmd);if !ok{return} } else {
+ rec, execute, err := h.commandJournal.begin(key, digest, dup)
 	if err != nil {
 		return
 	}
-	result := 1
 	if execute {
 		resp, _ := h.executeCommand(ctx, sdk.CommandRequest{DeviceID: id, Command: cmd}, gen)
 		if resp.OK {
@@ -259,6 +260,7 @@ func (h *handler) receiveCommand(client mqtt.Client, id string, gen uint64, topi
 		}
 		result = rec.Result
 	}
+ }
 	// ACK direct device response under token-authenticated socket. Broker chooses scoped row.
 	h.mu.Lock()
 	defer h.mu.Unlock()
