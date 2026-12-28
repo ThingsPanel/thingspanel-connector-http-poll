@@ -36,6 +36,7 @@ for i in range(60):
     view={k:row.get(k) for k in ('id','plugin_id','state','desired','health','version','generation','op_step','error_code')}
     print('P001 install',view,flush=True)
     if row.get('state')=='enabled':
+        assert row.get('version')=='1.1.1' and row.get('plugin_id')=='http-poll'
         save_private('p001-install-evidence.json',view)
         break
     if row.get('state') in ('failed','disabled','error'):
