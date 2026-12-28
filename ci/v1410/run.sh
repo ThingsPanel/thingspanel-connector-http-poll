@@ -159,7 +159,15 @@ python3 "$CI/install_evidence.py" "$BASE/private/install.log" >> "$E"
 python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
-step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
+step fixture-transport-check python3 "$CI/verify_fixture_transport.py"
+STAGE=actual-tenant-discovery-bind
+set +e
+python3 "$CI/p001_bind.py" > "$BASE/private/actual-tenant-discovery-bind.log" 2>&1
+bind_rc=$?
+set -e
+grep -E '^GATE_HTTP (common (login|registry-form)|T012 (service-access|discovery-count (one|other)|discovery-identity|template|model-fields|config|bound)|T022 (service-access|discovery-count (one|other)|discovery-identity|template|model-fields|config|bound))$' "$BASE/private/actual-tenant-discovery-bind.log" >> "$E" || true
+if ((bind_rc)); then exit "$bind_rc"; fi
+note 'PASS actual-tenant-discovery-bind'
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=actual-readback-unbind
 set +e
