@@ -29,18 +29,14 @@ func main() {
 	// SDK HTTP candidate is intentionally gated off in managed environments.
 	h.enableControl = info.BackendURL == "" && os.Getenv("HTTP_POLL_ALLOW_CONTROL_TEST") == "true"
 	server := sdk.NewServer(info, h)
-	if info.BackendURL != "" && os.Getenv("HTTP_POLL_MANAGED_CONTROL_TEST") == "true" {
-		j, e := openCommandJournal(os.Getenv("HTTP_POLL_COMMAND_JOURNAL"))
-		if e != nil {
-			slog.Warn("managed controls disabled; command journal unavailable; telemetry remains enabled")
-		} else {
-		h.commandJournal = j
-		h.managedControl = true
-		h.freshRoute = func(ctx context.Context, id, number, token string, cfg map[string]any) bool {
-			return freshPlatformRoute(ctx, server.Platform(), id, number, token, cfg)
-		}
+ if info.BackendURL!="" && info.RuntimeToken!="" && os.Getenv("HTTP_POLL_MANAGED_CONTROL_TEST")=="true" {
+ h.commandOwner=&ownerCommandClient{platform:server.Platform()}
+ h.managedControl=true
+ h.freshRoute=func(ctx context.Context,id,number,token string,cfg map[string]any)bool{return freshPlatformRoute(ctx,server.Platform(),id,number,token,cfg)}
+ // Older servers lacking the owner API reject each command before any write;
+ // telemetry and plugin health remain available.
  }
-	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go h.runTelemetry(ctx)
