@@ -232,4 +232,21 @@ if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
     note "PASS $STAGE"
   done
   note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
+  if [[ "${TP819_AIRGRADIENT_GATE:-0}" == 1 ]]; then
+    for phase in airgradient-native-binding airgradient-command-dispatch; do
+      STAGE="$phase"
+      case "$phase" in
+        airgradient-native-binding) fixture=airgradient_bind.py ;;
+        airgradient-command-dispatch)
+          step refresh-airgradient-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+          STAGE="$phase"; fixture=airgradient_dispatch.py ;;
+      esac
+      note "START $STAGE"
+      rc=0
+      python3 "$CI/$fixture" > "$BASE/private/$STAGE.log" 2>&1 || rc=$?
+      python3 "$CI/control_evidence.py" "$BASE/private/$STAGE.log" >> "$E"
+      if ((rc)); then exit "$rc"; fi
+      note "PASS $STAGE"
+    done
+  fi
 fi
