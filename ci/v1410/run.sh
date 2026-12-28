@@ -44,7 +44,11 @@ PYDIAG
 }
 trap finish EXIT
 note "P001 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
-note "source $(git rev-parse HEAD)"
+case "${TP819_PUBLIC_DIGEST_SMOKE:-0}" in
+  0) note "source $(git rev-parse HEAD)" ;;
+  1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public test-only P001 v1.0.1 candidate digest, published source 3f4a5f419ca369aee60238ba561fdfd55ea7d662" ;;
+  *) exit 2 ;;
+esac
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
@@ -123,17 +127,30 @@ STAGE=official-agent-checksum
 printf '%s  %s\n' 'baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656' "$BASE/private/tp-agent-linux-amd64" | sha256sum -c --status
 chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
-# Build only a local image. No login, push, registry publication, or marketplace calls.
-step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
+# Exact public candidate smoke uses content-addressed pull, no rebuild, push or marketplace calls.
+if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
+  PUBLIC_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:19a12d71a2304f053565dca6bb71601098677d6561a16878e0b1705693279c7b'
+  PUBLIC_AMD64_CONFIG='sha256:dffd4eaac1ee47b0268441d29ffd5a9dc06c5c2f48b1198c03fb18f57ae74463'
+  step verify-anonymous-public-manifests python3 "$CI/verify_public_manifest.py"
+  step pull-exact-public-image docker pull --platform linux/amd64 "$PUBLIC_REF"
+  STAGE=public-image-config-pin
+  IMAGE=$(docker image inspect "$PUBLIC_REF" --format '{{.Id}}')
+  [[ "$IMAGE" == "$PUBLIC_AMD64_CONFIG" ]]
+  note "PASS exact public candidate index $PUBLIC_REF"
+  note 'PASS public linux/amd64 child manifest sha256:3b5e608027fb53d5dc68c3e838751742bf941b8e0dda9d30bd68ce1de283c140'
+  note "PASS public linux/amd64 image config ID $IMAGE"
+else
+  step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
+  IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
+fi
 STAGE=image-policy
-IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 python3 - "$IMAGE" <<'PY' > "$BASE/private/image-policy.log" 2>&1
 import json,subprocess,sys
 x=json.loads(subprocess.check_output(['docker','image','inspect',sys.argv[1]]))[0]; assert x['Os']=='linux' and x['Architecture']=='amd64'
 c=x['Config']; assert c.get('User')=='65534:65534' and c.get('Entrypoint')==['/app'] and not any(c.get(k) for k in ('Labels','Volumes','OnBuild','Cmd'))
 PY
-note "PASS local image $IMAGE linux/amd64; UID/GID 65534:65534; no labels/volumes/onbuild/cmd"
+note "PASS image $IMAGE linux/amd64; UID/GID 65534:65534; no labels/volumes/onbuild/cmd"
 # Signed operator catalog with a unique key for this disposable runner only.
 step lab-signing-key openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$BASE/private/trust/lab-only-key.pem"
 step lab-public-root openssl pkey -in "$BASE/private/trust/lab-only-key.pem" -pubout -out "$BASE/private/trust/lab-only-root.pem"
