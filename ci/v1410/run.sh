@@ -10,6 +10,12 @@ REPO=$(pwd -P)
 CI="$REPO/ci/v1410"
 GUARDS="${TP819_SOURCE_GUARDS_GATE:-0}"
 FULL_OWNER="${TP819_OWNER_FULL_REGRESSION:-0}"
+PACKAGED="${TP819_PACKAGED_V111:-0}"
+[[ "$PACKAGED" == 0 || "$PACKAGED" == 1 ]]
+if [[ "$PACKAGED" == 1 ]]; then
+  [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 0 ]]
+  [[ "$GUARDS" == 1 && "$FULL_OWNER" == 0 && "${TP819_COMMAND_CONTROL_GATE:-0}" == 0 || "$GUARDS" == 0 && "$FULL_OWNER" == 1 && "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]
+fi
 [[ "$FULL_OWNER" == 0 || "$FULL_OWNER" == 1 ]]
 if [[ "$FULL_OWNER" == 1 ]]; then
   [[ "$GUARDS" == 0 && "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 && "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 0 ]]
@@ -61,6 +67,9 @@ case "${TP819_PUBLIC_DIGEST_SMOKE:-0}" in
   1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public P001 v1.0.0 digest, published source cb80cab0f874824e4af2f2d309614c023914072f" ;;
   *) exit 2 ;;
 esac
+if [[ "$PACKAGED" == 1 ]]; then
+  note "exact packaged candidate version 1.1.1 source 00de0512b7ab19ca86ff6e1aec228653853c86d9 (test harness $(git rev-parse HEAD)); no rebuild"
+fi
 if [[ "$GUARDS" == 1 ]]; then
   note 'source guard acceptance T053 + T039, no control/backend override'
   step owner-regression-tests go test -count=1 ./...
@@ -167,7 +176,20 @@ chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
 # No registry login, push, publication, or marketplace calls. In the
 # dedicated smoke job use a content-addressed public image, never rebuild it.
-if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
+if [[ "$PACKAGED" == 1 ]]; then
+  PACKAGED_PINS="$CI/packaged_v111/pins.json"
+  step verify-exact-v111-registry python3 "$CI/packaged_v111/verify_registry.py"
+  CHILD=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["amd64"])' "$PACKAGED_PINS")
+  INDEX=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["index_digest"])' "$PACKAGED_PINS")
+  EXPECTED=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["amd64_config"])' "$PACKAGED_PINS")
+  [[ "$CHILD" =~ ^sha256:[0-9a-f]{64}$ && "$INDEX" =~ ^sha256:[0-9a-f]{64}$ && "$EXPECTED" =~ ^sha256:[0-9a-f]{64}$ ]]
+  PACKAGED_REF="ghcr.io/thingspanel/thingspanel-connector-http-poll@$CHILD"
+  step pull-exact-v111-child docker pull --platform linux/amd64 "$PACKAGED_REF"
+  STAGE=packaged-image-config-pin
+  IMAGE=$(docker image inspect "$PACKAGED_REF" --format '{{.Id}}')
+  [[ "$IMAGE" == "$EXPECTED" ]]
+  note "PASS actual immutable v111 index $INDEX child $CHILD config $IMAGE"
+elif [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   PUBLIC_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:266edf92fdd7b0104afc40176ef2ff5b7d3c683fee127dd9fbe21eba9aae77ed'
   PUBLIC_AMD64_CONFIG='sha256:8d39861c6c558ccc4b2f45a308a5ebff877abedb209693a746953ef8e9127cf8'
   step verify-anonymous-public-manifests python3 "$CI/verify_public_manifest.py"
@@ -193,10 +215,25 @@ note "PASS image $IMAGE linux/amd64; no labels/volumes/onbuild"
 # Signed operator catalog with a unique key for this disposable runner only.
 step lab-signing-key openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$BASE/private/trust/lab-only-key.pem"
 step lab-public-root openssl pkey -in "$BASE/private/trust/lab-only-key.pem" -pubout -out "$BASE/private/trust/lab-only-root.pem"
-python3 - "$CI/catalog-entry.json" "$BASE/private/catalog-entry.json" "$IMAGE" "$GUARDS" <<'PY'
+CATALOG_ENTRY="$CI/catalog-entry.json"
+if [[ "$PACKAGED" == 1 ]]; then
+  CATALOG_ENTRY="$REPO/plugin-catalog-entry.example.json"
+fi
+python3 - "$CATALOG_ENTRY" "$BASE/private/catalog-entry.json" "$IMAGE" "$GUARDS" "$PACKAGED" "$FULL_OWNER" <<'PY'
 import json,sys
 p=json.load(open(sys.argv[1])); p['image_id']=sys.argv[3]
-if sys.argv[4]=='1':
+if sys.argv[5]=='1':
+    assert p['version']=='1.1.1' and p['env_user']['HTTP_POLL_ALLOWED_CIDRS']['required'] is True
+    assert 'default' not in p['env_user']['HTTP_POLL_ALLOWED_CIDRS']
+    assert 'SERVICE_SYNC_INTERVAL=10s' in p['env']
+    assert not any(v.startswith(('HTTP_POLL_ALLOWED_CIDRS=','HTTP_POLL_MANAGED_CONTROL_TEST=','HTTP_POLL_ALLOW_CONTROL_TEST=')) for v in p['env'])
+    p['image_platform']='linux/amd64'
+    # Lab-only operator catalog installs already-pulled image; delivery archive
+    # remains a separate official signing/Pages gate.
+    p.pop('delivery',None)
+    if sys.argv[6]=='1':
+        p['env'].append('HTTP_POLL_MANAGED_CONTROL_TEST=true')
+elif sys.argv[4]=='1':
     p['env']=[v for v in p['env'] if not v.startswith('HTTP_POLL_MANAGED_CONTROL_TEST=')]
     assert 'HTTP_POLL_ALLOWED_CIDRS=172.31.219.240/32' in p['env']
 json.dump(p,open(sys.argv[2],'w'))
@@ -225,13 +262,24 @@ step start-official-agent python3 tools/agent_host.py up --stack-dir "$PWD" --ag
 STAGE=actual-install
 # Capture only fixed, non-secret install fields even on a failing activation.
 set +e
-python3 "$CI/lab_install_p001.py" > "$BASE/private/install.log" 2>&1
+if [[ "$PACKAGED" == 1 ]]; then
+  PYTHONPATH="$CI" python3 "$CI/packaged_v111/install.py" > "$BASE/private/install.log" 2>&1
+else
+  python3 "$CI/lab_install_p001.py" > "$BASE/private/install.log" 2>&1
+fi
 install_rc=$?
 set -e
 python3 "$CI/install_evidence.py" "$BASE/private/install.log" >> "$E"
+if [[ "$PACKAGED" == 1 ]]; then
+  grep -E '^PASS (catalog exposes required CIDR operator field without default|missing CIDR stays pending_config without starting plugin|invalid CIDR and IPv4/IPv6 /0 rejected by platform form|explicit isolated fixture CIDR accepted via official config API)$' "$BASE/private/install.log" >> "$E" || true
+fi
 python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
+if [[ "$PACKAGED" == 1 ]]; then
+  step exact-v111-runtime-policy python3 "$CI/packaged_v111/verify_policy.py" "$IMAGE" "$FULL_OWNER"
+  note "PASS exact activated v111 UID/GID65534:65534, read-only rootfs, explicit CIDR, 10s reconcile, owner mode $FULL_OWNER"
+fi
 if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   step running-exact-public-image python3 "$CI/verify_running_image.py" "$IMAGE"
   note "PASS official Agent activated container uses exact public image config $IMAGE"

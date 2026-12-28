@@ -1,0 +1,13 @@
+{
+  "version": "1.1.1",
+  "source": "00de0512b7ab19ca86ff6e1aec228653853c86d9",
+  "image": "ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:a5fa093f308951667188ebfae800ccaeea524e1cf44a4b9cf50973aa91d4dc9f",
+  "index_digest": "sha256:a5fa093f308951667188ebfae800ccaeea524e1cf44a4b9cf50973aa91d4dc9f",
+  "amd64": "sha256:b1e8d0c5eed8cf0d9f97321e1f31a30584dfb4ebe501fa4d65fb4dcc1dfcd04a",
+  "amd64_config": "sha256:2b75c4aa415e31dfc14585462644666034d27091ab042887e60f13d542bf55c7",
+  "arm64": "sha256:995c47b91642a305463f13b4965f66d3e925af89aa50f7b6468ce95c278cc7f7",
+  "arm64_config": "sha256:1e72e325d110efd6202eab9ceb5f3cbaaa09e3732e63c88eb9dec7cdbb88b49c",
+  "package_run": 52329646101,
+  "package_artifact": 18063883194,
+  "package_evidence_sha256": "f71c57d6eeebbf533e85e520e7386727f9b63cb4b2d1ad25db60035a46a49084"
+}
