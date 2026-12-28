@@ -1,1 +1,1 @@
-Native model create/publish/snapshot/config and service device batch accepted; fix list response shape, continue command dispatch.
+Actual lab WLED power and duplicate suppression passed; wait beyond documented per-endpoint command limit before distinct brightness command.
