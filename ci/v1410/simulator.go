@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 )
 
 func mux(f string) *http.ServeMux {
@@ -17,6 +19,12 @@ func mux(f string) *http.ServeMux {
 		if e != nil {
 			http.Error(w, "sample missing", 503)
 			return
+		}
+		if strings.HasPrefix(r.UserAgent(), "Go-http-client/") {
+			var x map[string]any
+			if json.Unmarshal(data, &x) == nil {
+				log.Printf("T039_SYNTHETIC_POLL status=%v marker=%v", x["hm"], x["w"])
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(data)

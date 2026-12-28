@@ -55,6 +55,18 @@ for task,info in state.items():
 # Reject changed stale/error/missing samples and accept an explicit fresh sample on recovery.
 # The fixture bind mount is read-only in the simulator; only this isolated host test updates it.
 from pathlib import Path
+import subprocess,os,re
+project=os.environ["TP819_PROJECT"]
+ledger=json.loads(subprocess.check_output(["docker","exec","tp-agent-"+project,"cat","/run/agent/state/state.json.activation"]))
+cid=ledger["instances"]["http-poll"]["container_id"]
+assert re.fullmatch("[0-9a-f]{64}",cid)
+def verify_fixture(name,want):
+    seen=subprocess.check_output(["docker","exec",cid,"wget","-qO-","-T","5","http://172.31.219.240:8080/data.json"],timeout=20)
+    assert json.loads(seen)==want, "activated plugin container cannot see changed test fixture"
+    print("GATE_HTTP T039 fixture-visible "+name,flush=True)
+def real_poll_marker(marker):
+    log=subprocess.run(["docker","logs",project+"-simulator"],capture_output=True,text=True,timeout=15,check=True)
+    return re.search(r"T039_SYNTHETIC_POLL status=[^ ]+ marker="+str(marker)+r"(?:\s|$)",log.stdout+"\n"+log.stderr) is not None
 fixture=Path(__file__).resolve().parent/'fixtures'/'T039'
 original=json.loads(fixture.read_text())
 info=state['T039']
@@ -66,7 +78,9 @@ for name,status in [('stale',2),('error',3),('missing',None)]:
     if status is None: invalid.pop('hm')
     else: invalid['hm']=status
     temp=fixture.with_suffix('.tmp');temp.write_text(json.dumps(invalid));temp.replace(fixture)
-    time.sleep(25)
+    verify_fixture(name,invalid)
+    wait_for("T039 actual plugin poll "+name,lambda:real_poll_marker(marker),120)
+    time.sleep(5)
     assert current(info), 'invalid numeric status changed current values'
     now=int(time.time())
     rows=api('GET','/api/v1/telemetry/datas/history',tenant,query={'device_id':info['device_id'],'key':'active_power','start_time':now-600,'end_time':now+2})
@@ -74,8 +88,18 @@ for name,status in [('stale',2),('error',3),('missing',None)]:
     print('PASS T039 rejected '+name+' status current/history',flush=True)
 recovery=dict(original);recovery['w']=-654
 temp=fixture.with_suffix('.tmp');temp.write_text(json.dumps(recovery));temp.replace(fixture)
-info['expected']={**old,'active_power':-654}
-wait_for('T039 fresh recovery current values',lambda:current(info))
+verify_fixture("recovery",recovery)
+wait_for("T039 actual plugin poll recovery",lambda:real_poll_marker(-654),120)
+info["expected"]={**old,"active_power":-654}
+try:
+    wait_for("T039 fresh recovery current values",lambda:current(info),180)
+except RuntimeError:
+    status=api("GET","/api/v1/device/online/status/"+info["device_id"],tenant)
+    got=api("GET","/api/v1/telemetry/datas/current/"+info["device_id"],tenant)
+    vals=[x.get("value") for x in got if x.get("key")=="active_power"] if isinstance(got,list) else []
+    marker=next((v for v in vals if isinstance(v,(int,float))),None)
+    print("DIAG T039 recovery online="+str(status.get("is_online"))+" device_status="+str(status.get("device_status"))+" marker="+str(marker),flush=True)
+    raise
 wait_for('T039 fresh recovery history data',lambda:history(info))
 # All device IDs here were created by this run in the fresh, isolated test tenant.
 # Official deletion removes the test binding; validate independent discovery reports unbound.
