@@ -19,13 +19,15 @@ except FileNotFoundError: state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
 for task,file,profile_name,expected in [
-    ('T001','T001-apsystems-ez1.json','pv',{'pv1_power':120,'pv2_power':200,'pv_power':320,'pv1_energy':12,'pv2_energy':23,'pv_energy':35}),
-    ('T007','T007-iammeter-1p.json','Data-ch1-grid',{'active_power':-320,'energy':123.5,'return_energy':7.1})]:
+    ('T053','T053-cozify.json','grid',{'grid_import_power':350,'grid_export_power':0,'import_energy':123.5,'export_energy':2.1,'phase_voltage_1':230,'phase_voltage_2':231,'phase_voltage_3':229,'phase_current_1':1,'phase_current_2':2,'phase_current_3':3})]:
     profile=next(p for p in json.loads((root/file).read_text())['profiles'] if p['profile']==profile_name)
     cfg=profile['poll_config'].copy()
     cfg['endpoint']='http://172.31.219.240:8080'+urllib.parse.urlsplit(cfg['endpoint']).path
-    cfg['interval_seconds']=10
-    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-IAMMETER-LAB-1'
+    cfg['interval_seconds']=5
+    cfg['freshness']={'mode':'timestamp','max_age_seconds':20}
+    assert cfg['timestamp_path']=='/ts' and cfg['timestamp_mode']=='unix_ms' and cfg['success_path']=='/type' and cfg['success_value']=='HAN_METER_MESSAGE'
+    assert all(f['read_write_flag']=='R' for f in profile['legacy_thing_model']['telemetry'])
+    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-COZIFY-LAB-1'
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})

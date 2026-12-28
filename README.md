@@ -100,3 +100,58 @@ docker image inspect --format '{{.Id}}' http-poll:1.0.0-local
 ## 1.0.1 正式目录兼容性验证分支（测试候选，非正式发布）
 
 此前已审核 1.0.0 public digest 不变。本分支仅测试原版签名发布器要求的非 root UID/GID 65534:65534 和平台超管明确配置 CIDR。生产目录草案 `env_user.HTTP_POLL_ALLOWED_CIDRS` 无默认值、必填，拒绝 /0；实际 runtime 仍用既有严格 CIDR 解析及目标网络 guard。未设置时不启动托管插件。仅隔离实验台使用 fixture 172.31.219.240/32，不在正式目录固定该地址。正式 packager 的通用条目白名单尚需维护方审查针对性的安全扩展；本分支不修改任何正式目录/签名/生产安装器。候选镜像标签仅 candidate-1.0.1-<source SHA>，资源中心版本更新须另行审核。
+
+### Optional source freshness gate (unreleased candidate)
+
+This branch is a test candidate only, based on approved 1.0.1; no release or
+published image changes. Existing vouchers without a `freshness` property keep
+the previous behavior. Opt in only after confirming the exact device contract,
+clock synchronization and a site-appropriate maximum age.
+
+Timestamp example (Cozify HAN documented `/meter`, receipt timestamp in epoch ms):
+```json
+{
+  "timestamp_path": "/ts",
+  "timestamp_mode": "unix_ms",
+  "freshness": {"mode": "timestamp", "max_age_seconds": 20}
+}
+```
+This is a fragment of an existing poll_config, not a complete voucher. The
+numeric source value must be a nonnegative JSON integer (not a string); explicit
+`unix` seconds or `unix_ms` milliseconds; `rfc3339` accepts explicit UTC only
+(`Z` or `+00:00`, optional 1–9 fractional second digits). Missing, null, wrong
+type, overflow, future and older-than-maximum timestamps reject that sample
+without publishing telemetry. Exact equality at the threshold is accepted at
+validation, but a sample whose deadline expires before dispatch is rejected.
+
+Age example (only if manufacturer explicitly documents integer seconds):
+```json
+{
+  "freshness": {
+    "mode": "age",
+    "age_path": "/documented_age",
+    "age_unit": "seconds",
+    "max_age_seconds": 20
+  }
+}
+```
+Use `milliseconds` only when explicitly documented; no inferred unit or
+conversion of age to a fabricated source timestamp. Age mode publishes the
+existing collector poll time as observed_at, not an inferred device time.
+The entire request duration counts against the remaining age budget.
+Timestamp mode preserves the reported source time exactly. Max age is an
+integer 1..86400 seconds; all paths are JSON pointers relative to each record.
+No pagination or combined timestamp/age mode in this narrow candidate. An
+invalid sample retains discovery identity, produces offline status but no
+telemetry, and cannot overwrite last-known values. Cached data is rechecked
+before sending, including after MQTT connection. The gate is not an
+authentication or anti-replay guarantee; it trusts the authorized device's
+documented timestamp/age contract and cannot guarantee transport delivery
+time or the physical sensor measurement time. Existing GET/CIDR/auth and
+payload mapping limits remain unchanged.
+
+Cozify HAN public [OpenAPI](https://cozify.github.io/docs/files/han-1.0.yaml)
+documents the exact reader receipt timestamp as an integer in milliseconds.
+The lab threshold 20 seconds is synthetic only, not a manufacturer freshness
+recommendation. A real installation must configure the threshold for its actual
+meter update interval and only use an endpoint authorized by its owner.

@@ -181,7 +181,7 @@ func (h *handler) ListDevices(ctx context.Context, req sdk.DeviceListRequest) (s
 	var found []sdk.DiscoveredDevice
 	for _, s := range samples {
 		desc := "HTTP GET read-only"
-		if s.Err != nil {
+		if s.Err != nil || !s.freshAt(time.Now()) {
 			desc += "; mapping incomplete"
 		}
 		number := deviceNumber(c, s.ID)
@@ -368,7 +368,7 @@ func (h *handler) runJob(ctx context.Context, j pollJob) {
 	}
 	for _, entry := range j.bindings {
 		s, found := byID[entry.remote]
-		online := problem == nil && found && s.Err == nil
+		online := problem == nil && found && s.Err == nil && s.freshAt(time.Now())
 		var payload map[string]any
 		if online {
 			payload = map[string]any{}
@@ -382,7 +382,7 @@ func (h *handler) runJob(ctx context.Context, j pollJob) {
 		if b != nil && b.generation == entry.generation && b.lastSeq != seq {
 			// Mark each attempt once. On later requests the next poll retries a failed MQTT session.
 			b.lastSeq = seq
-			if err := h.publishLocked(entry.id, b, payload, online); err != nil {
+			if err := h.publishLocked(entry.id, b, payload, online, s.FreshUntil); err != nil {
 				slog.Warn("MQTT telemetry/status publish failed")
 			} else if !online {
 				slog.Warn("upstream poll or mapping unavailable")
@@ -391,7 +391,11 @@ func (h *handler) runJob(ctx context.Context, j pollJob) {
 		h.mu.Unlock()
 	}
 }
-func (h *handler) publishLocked(id string, b *binding, payload map[string]any, online bool) error {
+func (h *handler) publishLocked(id string, b *binding, payload map[string]any, online bool, freshUntil time.Time) error {
+	if !freshUntil.IsZero() && time.Now().After(freshUntil) {
+		online = false
+		payload = nil
+	}
 	if h.publishOverride != nil {
 		return h.publishOverride(id, b.token, payload, online)
 	}
@@ -422,15 +426,20 @@ func (h *handler) publishLocked(id string, b *binding, payload map[string]any, o
 		return nil
 	}
 	status := []byte("0")
+	if !freshUntil.IsZero() && time.Now().After(freshUntil) {
+		online = false
+	}
 	if online {
 		body, err := json.Marshal(payload)
 		if err != nil {
 			return fmt.Errorf("invalid telemetry")
 		}
-		if err := send("devices/telemetry", body); err != nil {
-			return err
+		if freshUntil.IsZero() || !time.Now().After(freshUntil) {
+			if err := send("devices/telemetry", body); err != nil {
+				return err
+			}
+			status = []byte("1")
 		}
-		status = []byte("1")
 	}
 	return send("devices/status/"+id, status)
 }

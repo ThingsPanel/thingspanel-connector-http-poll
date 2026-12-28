@@ -61,13 +61,15 @@ type pollConfig struct {
 	TimestampMode   string           `json:"timestamp_mode,omitempty"`
 	SuccessPath     string           `json:"success_path,omitempty"`
 	SuccessValue    string           `json:"success_value,omitempty"`
+	Freshness       *freshnessConfig `json:"freshness,omitempty"`
 }
 type sample struct {
-	ID       string
-	Name     string
-	Values   map[string]any
-	Observed time.Time
-	Err      error
+	ID         string
+	Name       string
+	Values     map[string]any
+	Observed   time.Time
+	FreshUntil time.Time
+	Err        error
 }
 type pollError struct {
 	reason     string
@@ -100,6 +102,16 @@ func parseConfig(voucher map[string]any) (pollConfig, error) {
 	}
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return c, errors.New("poll_config must contain one JSON object")
+	}
+	// Explicit null must not silently disable an opt-in gate.
+	var rawConfig map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &rawConfig); err != nil {
+		return c, errors.New("invalid poll_config")
+	}
+	for k := range rawConfig {
+		if strings.EqualFold(k, "freshness") && c.Freshness == nil {
+			return c, errors.New("freshness must be an object")
+		}
 	}
 	// Tenant credentials are separate password fields for UI use. Nested auth
 	// is also accepted for imports, but must never be returned in discovery data.
@@ -179,6 +191,9 @@ func (c *pollConfig) validate() error {
 	}
 	if (c.SuccessPath == "") != (c.SuccessValue == "") {
 		return errors.New("success_path and success_value must be provided together")
+	}
+	if err := c.validateFreshness(); err != nil {
+		return err
 	}
 	if c.TimestampPath != "" {
 		if c.TimestampMode == "" {
@@ -373,7 +388,7 @@ func timestamp(record any, c pollConfig, observed time.Time) (time.Time, error) 
 	sec, frac := math.Modf(n)
 	return time.Unix(int64(sec), int64(frac*1e9)).UTC(), nil
 }
-func mapSample(record any, c pollConfig, observed time.Time) (sample, error) {
+func mapSample(record any, c pollConfig, observed, received time.Time) (sample, error) {
 	s := sample{ID: c.StaticDeviceID, Values: map[string]any{}}
 	if c.DeviceIDPath != "" {
 		v, ok := lookup(record, c.DeviceIDPath)
@@ -394,7 +409,7 @@ func mapSample(record any, c pollConfig, observed time.Time) (sample, error) {
 		}
 	}
 	// Keep identity for discovery / offline status on invalid data.
-	s.Observed, s.Err = timestamp(record, c, observed)
+	s.Observed, s.FreshUntil, s.Err = freshnessTimes(record, c, observed, received)
 	if s.Err != nil {
 		return s, nil
 	}
@@ -580,6 +595,7 @@ func poll(ctx context.Context, c pollConfig, client *http.Client, now time.Time)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	started := time.Now()
 	u, _ := url.Parse(c.Endpoint)
 	p := c.Pagination
 	pages := 1
@@ -634,7 +650,7 @@ func poll(ctx context.Context, c pollConfig, client *http.Client, now time.Time)
 			return nil, errors.New("record count limit")
 		}
 		for _, record := range list {
-			s, err := mapSample(record, c, now)
+			s, err := mapSample(record, c, now, now.Add(time.Since(started)))
 			if err != nil {
 				return nil, err
 			}
