@@ -173,6 +173,31 @@ else
   step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
   IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
 fi
+if [[ "${TP819_SMARTTHINGS_GATE:-0}" == 1 ]]; then
+  [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 && "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 && "${TP819_UPGRADE_GATE:-0}" != 1 ]]
+  STAGE=lab-only-test-ca
+  mkdir -m 700 "$BASE/private/st-tls" "$BASE/private/st-image"
+  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=Disposable synthetic test root' -keyout "$BASE/private/st-tls/root.key" -out "$BASE/private/st-tls/root.crt"
+  openssl req -newkey rsa:2048 -nodes -sha256 -subj '/CN=api.smartthings.com' -keyout "$BASE/private/st-tls/fixture.key" -out "$BASE/private/st-tls/fixture.csr"
+  printf '%s\n' 'subjectAltName=DNS:api.smartthings.com' 'extendedKeyUsage=serverAuth' > "$BASE/private/st-tls/fixture.ext"
+  openssl x509 -req -in "$BASE/private/st-tls/fixture.csr" -CA "$BASE/private/st-tls/root.crt" -CAkey "$BASE/private/st-tls/root.key" -CAcreateserial -days 1 -sha256 -extfile "$BASE/private/st-tls/fixture.ext" -out "$BASE/private/st-tls/fixture.crt"
+  chmod 644 "$BASE/private/st-tls/fixture.crt";chown 65534:65534 "$BASE/private/st-tls/fixture.key";chmod 400 "$BASE/private/st-tls/fixture.key"
+  cp "$BASE/private/st-tls/root.crt" "$BASE/private/st-image/lab-root.crt"
+  # Disposable test derivative: only append one lab trust anchor, preserve
+  # app binary and every network/authorization guard; never push or publish.
+  cat > "$BASE/private/st-image/Dockerfile" <<'DOCKERLAB'
+FROM ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:759e77b76af9941b904c61cc953ec90aa2fbbf22f3e2404727827888d50504fd
+USER 0
+COPY lab-root.crt /usr/local/share/ca-certificates/lab-root.crt
+RUN update-ca-certificates
+USER 10001
+DOCKERLAB
+  step build-lab-ca-only-image docker build --pull=false --network=none --platform linux/amd64 -t "$TP819_PROJECT-p001:lab-ca-only" "$BASE/private/st-image"
+  IMAGE=$(docker image inspect "$TP819_PROJECT-p001:lab-ca-only" --format '{{.Id}}')
+  STAGE=unchanged-application
+  [[ "$(docker run --rm --network none --entrypoint /usr/bin/sha256sum "$PUBLIC_REF" /app)" == "$(docker run --rm --network none --entrypoint /usr/bin/sha256sum "$IMAGE" /app)" ]]
+  note 'PASS disposable TLS trust derivative, application bytes identical; NOT exact public image runtime'
+fi
 STAGE=image-policy
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 python3 - "$IMAGE" <<'PY' > "$BASE/private/image-policy.log" 2>&1
@@ -202,7 +227,15 @@ step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BA
 step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$BASE/private/simulator" "$CI/simulator.go"
 # Container runs nonroot, so make only binary and synthetic fixture directory readable. Mount the binary itself, not private root.
 chmod 755 "$BASE/private/simulator"
-step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --sysctl net.ipv4.ip_unprivileged_port_start=0 --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$CI/fixtures,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+SIM_EXTRA=()
+if [[ "${TP819_SMARTTHINGS_GATE:-0}" == 1 ]]; then
+  # Docker-internal DNS resolves only this canonical hostname to the isolated
+  # synthetic fixture. The production connector's /32 denies real WAN IPs.
+  SIM_EXTRA=(--network-alias api.smartthings.com --env SMARTTHINGS_SYNTHETIC_TLS=1
+    --mount "type=bind,source=$BASE/private/st-tls/fixture.crt,target=/tls/fixture.crt,readonly"
+    --mount "type=bind,source=$BASE/private/st-tls/fixture.key,target=/tls/fixture.key,readonly")
+fi
+step start-simulator docker run -d "${SIM_EXTRA[@]}" --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --sysctl net.ipv4.ip_unprivileged_port_start=0 --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$CI/fixtures,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 step start-official-agent python3 tools/agent_host.py up --stack-dir "$PWD" --agent-dir "$PWD/.tp-agent" --agent-bin "$BASE/private/tp-agent-linux-amd64" --catalog "$BASE/private/catalog/plugin-catalog.json" --trust-root "$BASE/private/trust/lab-only-root.pem" --agent-image 'registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281' --network "${TP819_PROJECT}_thingspanel_network" --defer-scope-watcher
 STAGE=actual-install
 # Capture only fixed, non-secret install fields even on a failing activation.
@@ -216,7 +249,11 @@ if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
 if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   step running-exact-public-image python3 "$CI/verify_running_image.py" "$IMAGE"
-  note "PASS official Agent activated container uses exact public image config $IMAGE"
+  if [[ "${TP819_SMARTTHINGS_GATE:-0}" == 1 ]]; then
+    note "PASS official Agent activated disposable lab CA derivative image config $IMAGE"
+  else
+    note "PASS official Agent activated container uses exact public image config $IMAGE"
+  fi
 fi
 step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
@@ -287,5 +324,11 @@ if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
       if ((rc)); then exit "$rc"; fi
       note "PASS $STAGE"
     done
+  fi
+  if [[ "${TP819_SMARTTHINGS_GATE:-0}" == 1 ]]; then
+    step smartthings-native-binding python3 "$CI/smartthings_bind.py"
+    step refresh-smartthings-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+    step smartthings-command-dispatch python3 "$CI/smartthings_dispatch.py"
+    note 'PASS SmartThings canonical HTTPS fixture, switch on/off, platform ACK, duplicate fence and independent simulated readback; lab trust derivative only'
   fi
 fi
