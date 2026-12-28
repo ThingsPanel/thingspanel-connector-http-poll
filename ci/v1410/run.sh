@@ -184,7 +184,9 @@ if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   note "PASS official Agent activated container uses exact public image config $IMAGE"
 fi
 step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
+step actual-wled-command-binding python3 "$CI/managed_control.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
 STAGE=actual-readback-unbind
 set +e
 python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
