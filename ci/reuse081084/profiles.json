@@ -1,0 +1,278 @@
+{
+  "profiles": [
+    {
+      "profile": "P081_CHARGING",
+      "poll_config": {
+        "endpoint": "http://172.31.219.240:8080/api/v1/charging",
+        "interval_seconds": 15,
+        "static_device_id": "SYNTH-P081-CHARGING",
+        "fields": [
+          {
+            "key": "power",
+            "path": "/lastActivePower",
+            "unit": "W"
+          },
+          {
+            "key": "energy",
+            "path": "/energyImported",
+            "unit": "kWh"
+          },
+          {
+            "key": "frequency",
+            "path": "/frequency",
+            "unit": "Hz"
+          },
+          {
+            "key": "voltage_l1",
+            "path": "/voltage/0",
+            "unit": "V"
+          },
+          {
+            "key": "current_l1",
+            "path": "/amperage/0",
+            "unit": "A"
+          }
+        ],
+        "auth": {
+          "type": "basic",
+          "username": "synthetic",
+          "password": "synthetic-only"
+        }
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "energy",
+            "data_name": "energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "frequency",
+            "data_name": "frequency",
+            "unit": "Hz",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "voltage_l1",
+            "data_name": "voltage_l1",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "current_l1",
+            "data_name": "current_l1",
+            "unit": "A",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected": {
+        "power": 2300,
+        "energy": 11.5,
+        "frequency": 50,
+        "voltage_l1": 230,
+        "current_l1": 10
+      },
+      "expected_remote": "SYNTH-P081-CHARGING",
+      "fixture": {
+        "lastActivePower": 2300,
+        "energyImported": 11.5,
+        "frequency": 50,
+        "voltage": [
+          230,
+          231,
+          229
+        ],
+        "amperage": [
+          10,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "profile": "P081_TRANSACTION",
+      "poll_config": {
+        "endpoint": "http://172.31.219.240:8080/api/v1/transaction",
+        "interval_seconds": 15,
+        "static_device_id": "SYNTH-P081-TRANSACTION",
+        "fields": [
+          {
+            "key": "state",
+            "path": "/state"
+          },
+          {
+            "key": "vehicle_status",
+            "path": "/vehicleStatus"
+          },
+          {
+            "key": "controller_status",
+            "path": "/chargeControllerStatus"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "token": "synthetic-only"
+        }
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "state",
+            "data_name": "state",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "vehicle_status",
+            "data_name": "vehicle_status",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "controller_status",
+            "data_name": "controller_status",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected": {
+        "state": "Charging",
+        "vehicle_status": "C",
+        "controller_status": "C2"
+      },
+      "expected_remote": "SYNTH-P081-TRANSACTION",
+      "fixture": {
+        "state": "Charging",
+        "vehicleStatus": "C",
+        "chargeControllerStatus": "C2"
+      }
+    },
+    {
+      "profile": "P084_TRYDAN",
+      "poll_config": {
+        "endpoint": "http://172.31.219.240:8080/RealTimeData",
+        "interval_seconds": 15,
+        "device_id_path": "/ID",
+        "fields": [
+          {
+            "key": "charge_state",
+            "path": "/ChargeState"
+          },
+          {
+            "key": "power",
+            "path": "/ChargePower",
+            "unit": "W"
+          },
+          {
+            "key": "session_energy",
+            "path": "/ChargeEnergy",
+            "unit": "kWh"
+          },
+          {
+            "key": "charge_time",
+            "path": "/ChargeTime",
+            "unit": "s"
+          },
+          {
+            "key": "slave_error",
+            "path": "/SlaveError"
+          }
+        ]
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "charge_state",
+            "data_name": "charge_state",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "session_energy",
+            "data_name": "session_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "charge_time",
+            "data_name": "charge_time",
+            "unit": "s",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "slave_error",
+            "data_name": "slave_error",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected": {
+        "charge_state": 2,
+        "power": 3800,
+        "session_energy": 8.4,
+        "charge_time": 3600,
+        "slave_error": 0
+      },
+      "expected_remote": "SYNTH-P084",
+      "fixture": {
+        "ID": "SYNTH-P084",
+        "ChargeState": 2,
+        "ChargePower": 3800,
+        "ChargeEnergy": 8.4,
+        "ChargeTime": 3600,
+        "SlaveError": 0
+      }
+    }
+  ]
+}

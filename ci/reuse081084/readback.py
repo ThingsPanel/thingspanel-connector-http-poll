@@ -5,11 +5,12 @@ sys.path.insert(0,os.path.join(os.path.dirname(__file__),"../v1410"))
 from lab_api import *
 from math import isclose
 admin, tenant=init()
-state=read_private('reuse035069-bound-ids.json')
-assert set(state)=={'P035_OPENWB','P069_BATTERY'}
+state=read_private('reuse081084-bound-ids.json')
+assert set(state)=={'P081_CHARGING','P081_TRANSACTION','P084_TRYDAN'}
 
 def equal_number(v,w):
     if isinstance(w,bool): return type(v) is bool and v==w
+    if isinstance(w,str): return type(v) is str and v==w
     return not isinstance(v,bool) and isinstance(v,(float,int)) and isclose(v,w,rel_tol=0,abs_tol=1e-8)
 
 def wait_for(label, fn, seconds=180):
