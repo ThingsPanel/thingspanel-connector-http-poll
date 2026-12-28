@@ -184,9 +184,7 @@ if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   note "PASS official Agent activated container uses exact public image config $IMAGE"
 fi
 step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
-step actual-wled-command-binding python3 "$CI/managed_control.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
-step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
 STAGE=actual-readback-unbind
 set +e
 python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
@@ -197,4 +195,9 @@ grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current val
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
 note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'
+note 'PASS baseline TELEMETRY acceptance (synthetic); control release still blocked without persistent owner'
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+ step actual-wled-command-binding python3 "$CI/managed_control.py"
+ step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+ step actual-wled-command-dispatch python3 "$CI/control_dispatch.py"
+fi
