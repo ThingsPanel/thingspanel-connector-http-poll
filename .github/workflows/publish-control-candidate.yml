@@ -1,0 +1,45 @@
+name: Build control candidate image (not resource center)
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/1.1.0-control-candidate]
+    paths: ['.github/workflows/publish-control-candidate.yml']
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: http-poll-image-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test source
+        run: sudo apt-get update && sudo apt-get install -y mosquitto && go test -count=1 ./... && go vet ./...
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push immutable multi-platform image
+        id: publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/thingspanel/thingspanel-connector-http-poll:1.1.0-rc.1
+          # ThingsPanel v1.4.10 Agent safePreparationImage rejects Config.Labels.
+          provenance: false
+          sbom: false
+      - name: Record image digest
+        run: |
+          echo "Image: ghcr.io/thingspanel/thingspanel-connector-http-poll@${{ steps.publish.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Source revision: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          docker buildx imagetools inspect "ghcr.io/thingspanel/thingspanel-connector-http-poll@${{ steps.publish.outputs.digest }}"
