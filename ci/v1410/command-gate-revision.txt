@@ -1,1 +1,1 @@
-binding cancellation, independent endpoint serialization, WLED brightness CE and SmartThings transport readback tests
+binding cancellation, WLED brightness CE, SmartThings readback, sanitized container startup diagnosis
