@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Validate harness syntax before build
+        run: bash -n ci/v1410/run.sh && python3 -m py_compile ci/v1410/managed_control.py ci/v1410/control_dispatch.py ci/v1410/control_evidence.py
       - name: MQTT wire and journal tests
         run: go test -v -run 'TestCommandJournalRecovery|TestWireStrict|TestManagedControlMQTTFixture|TestSlowControlDoesNotBlockOtherBindings|TestSmartThingsAcceptedReadback|TestOwnerManagedControlMQTTFixture|TestOwnerOldPlatformAndWrongIdentity|TestAirGradientBoundControl|TestAirGradientAuthorizationFence' ./... && go test ./... && go vet ./...
       - uses: actions/setup-go@v5
