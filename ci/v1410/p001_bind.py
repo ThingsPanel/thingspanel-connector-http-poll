@@ -20,7 +20,7 @@ try: state=read_private(statefile)
 except FileNotFoundError: state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
-for task,file,profile_name,expected in [('T036', 'T036-ada-p1-meter.json', 'raw-import-export', {'import_power': 2250.0, 'export_power': 4500.0, 'import_energy': 6.75, 'current_l1': 9.0, 'voltage_l1': 11.25, 'current_l2': 13.5, 'voltage_l2': 15.75, 'current_l3': 18.0, 'voltage_l3': 20.25})]:
+for task,file,profile_name,expected in [('T039', 'T039-amsleser.json', 'grid-three-phase', {'active_power': -321, 'energy': 12.345, 'current_l1': 1.0, 'voltage_l1': 231, 'import_power_l1': 100, 'current_l2': 2.0, 'voltage_l2': 232, 'import_power_l2': 200, 'current_l3': 3.0, 'voltage_l3': 233, 'import_power_l3': 300})]:
     profile=next(p for p in json.loads((root/file).read_text())['profiles'] if p['profile']==profile_name)
     cfg=profile['poll_config'].copy()
     cfg['endpoint']='http://172.31.219.240:'+'8080'+urllib.parse.urlsplit(cfg['endpoint']).path

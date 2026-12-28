@@ -8,7 +8,7 @@ import (
 
 func mux(f string) *http.ServeMux {
 	m := http.NewServeMux()
-	m.HandleFunc("GET /json", func(w http.ResponseWriter, r *http.Request) {
+	m.HandleFunc("GET /data.json", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.RawQuery != "" {
 			http.Error(w, "query not allowed", 403)
 			return
@@ -24,5 +24,5 @@ func mux(f string) *http.ServeMux {
 	return m
 }
 func main() {
-	log.Fatal(http.ListenAndServe(":8080", mux("/fixtures/T036")))
+	log.Fatal(http.ListenAndServe(":8080", mux("/fixtures/T039")))
 }

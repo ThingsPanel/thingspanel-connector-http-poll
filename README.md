@@ -16,7 +16,7 @@ TP-819-v2 首批、免费基础能力，独立 Git 仓库。基于 Connector Kit
 | records_path | RFC 6901 JSON Pointer；空串表示响应根；目标可为对象或记录数组 |
 | device_id_path / static_device_id | 二选一；前者是相对记录的 Pointer，后者为手动指定稳定标识（仅单条记录）。单个 IAMMETER 多通道应使用不同静态 ID；APsystems 使用响应 deviceId |
 | name_path | 可选，相对记录 Pointer；默认使用设备标识 |
-| success_path / success_value | 可选，必须同时设置；检查根响应中字符串状态精确匹配，例如 APsystems `/message` 为 `SUCCESS`，避免 HTTP 200 但业务失败 |
+| success_path / success_value / success_value_integer | 可选，路径和两个状态值之一必须同时设置。字符串原样精确匹配，保持 APsystems `/message` 为 `SUCCESS`；候选新增 JSON 整数严格匹配，例如 AMSleser `/hm` 为整数 1（拒绝字符串、布尔、缺失、非整数、超范围和其他状态）。非正式发布功能。 |
 | timestamp_path / timestamp_mode | 可选，设备观测时间 RFC3339、Unix 秒或 Unix 毫秒；未指定使用采集器 UTC 起始时间，不虚构设备时钟 |
 | fields | 至多 128 个 {key, path, scale, offset, unit, required}；key 仅字母数字下划线且字母开头；单位字段有值时按数字处理；默认 scale=1、offset=0、required=true；支持数字字符串、数字、JSON bool/string，缺失/null/无效必选字段不生成测量 |
 | sum_paths | 与 field.path 互斥，可将最多 16 个相对 JSON Pointer 数值相加，再应用倍率和偏移；任一必要项异常即失败 |

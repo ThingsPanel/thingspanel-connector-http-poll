@@ -4,7 +4,7 @@ from lab_api import *
 from math import isclose
 admin, tenant=init()
 state=read_private('p001-bound-ids.json')
-assert set(state)=={'T036'}
+assert set(state)=={'T039'}
 
 def equal_number(v,w):
     return not isinstance(v,bool) and isinstance(v,(float,int)) and isclose(v,w,rel_tol=0,abs_tol=1e-8)
@@ -52,6 +52,31 @@ for task,info in state.items():
     wait_for(task+' exact current values through tenant API',lambda:current(info))
     wait_for(task+' exact history data through tenant API',lambda:history(info))
     wait_for(task+' online through tenant API',lambda:online(info))
+# Reject changed stale/error/missing samples and accept an explicit fresh sample on recovery.
+# The fixture bind mount is read-only in the simulator; only this isolated host test updates it.
+from pathlib import Path
+fixture=Path(__file__).resolve().parent/'fixtures'/'T039'
+original=json.loads(fixture.read_text())
+info=state['T039']
+old=info['expected'].copy()
+for name,status in [('stale',2),('error',3),('missing',None)]:
+    invalid=dict(original)
+    marker=98765+ (status or 4)
+    invalid['w']=marker
+    if status is None: invalid.pop('hm')
+    else: invalid['hm']=status
+    temp=fixture.with_suffix('.tmp');temp.write_text(json.dumps(invalid));temp.replace(fixture)
+    time.sleep(25)
+    assert current(info), 'invalid numeric status changed current values'
+    now=int(time.time())
+    rows=api('GET','/api/v1/telemetry/datas/history',tenant,query={'device_id':info['device_id'],'key':'active_power','start_time':now-600,'end_time':now+2})
+    assert isinstance(rows,list) and not any(equal_number(x.get('value'),marker) for x in rows), 'invalid numeric status entered history'
+    print('PASS T039 rejected '+name+' status current/history',flush=True)
+recovery=dict(original);recovery['w']=-654
+temp=fixture.with_suffix('.tmp');temp.write_text(json.dumps(recovery));temp.replace(fixture)
+info['expected']={**old,'active_power':-654}
+wait_for('T039 fresh recovery current values',lambda:current(info))
+wait_for('T039 fresh recovery history data',lambda:history(info))
 # All device IDs here were created by this run in the fresh, isolated test tenant.
 # Official deletion removes the test binding; validate independent discovery reports unbound.
 for task,info in state.items():

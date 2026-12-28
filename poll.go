@@ -47,20 +47,21 @@ type paginationConfig struct {
 	HasMorePath    string `json:"has_more_path,omitempty"`
 }
 type pollConfig struct {
-	Endpoint        string           `json:"endpoint"`
-	Auth            authConfig       `json:"auth"`
-	IntervalSeconds int              `json:"interval_seconds"`
-	TimeoutSeconds  int              `json:"timeout_seconds,omitempty"`
-	RecordsPath     string           `json:"records_path"`
-	DeviceIDPath    string           `json:"device_id_path,omitempty"`
-	StaticDeviceID  string           `json:"static_device_id,omitempty"`
-	NamePath        string           `json:"name_path,omitempty"`
-	Fields          []fieldConfig    `json:"fields"`
-	Pagination      paginationConfig `json:"pagination,omitempty"`
-	TimestampPath   string           `json:"timestamp_path,omitempty"`
-	TimestampMode   string           `json:"timestamp_mode,omitempty"`
-	SuccessPath     string           `json:"success_path,omitempty"`
-	SuccessValue    string           `json:"success_value,omitempty"`
+	Endpoint            string           `json:"endpoint"`
+	Auth                authConfig       `json:"auth"`
+	IntervalSeconds     int              `json:"interval_seconds"`
+	TimeoutSeconds      int              `json:"timeout_seconds,omitempty"`
+	RecordsPath         string           `json:"records_path"`
+	DeviceIDPath        string           `json:"device_id_path,omitempty"`
+	StaticDeviceID      string           `json:"static_device_id,omitempty"`
+	NamePath            string           `json:"name_path,omitempty"`
+	Fields              []fieldConfig    `json:"fields"`
+	Pagination          paginationConfig `json:"pagination,omitempty"`
+	TimestampPath       string           `json:"timestamp_path,omitempty"`
+	TimestampMode       string           `json:"timestamp_mode,omitempty"`
+	SuccessPath         string           `json:"success_path,omitempty"`
+	SuccessValue        string           `json:"success_value,omitempty"`
+	SuccessValueInteger *int64           `json:"success_value_integer,omitempty"`
 }
 type sample struct {
 	ID       string
@@ -177,8 +178,10 @@ func (c *pollConfig) validate() error {
 			return errors.New("invalid JSON pointer")
 		}
 	}
-	if (c.SuccessPath == "") != (c.SuccessValue == "") {
-		return errors.New("success_path and success_value must be provided together")
+	hasString := c.SuccessValue != ""
+	hasInteger := c.SuccessValueInteger != nil
+	if hasString && hasInteger || (c.SuccessPath == "") != !(hasString || hasInteger) {
+		return errors.New("success_path requires exactly one of success_value or success_value_integer")
 	}
 	if c.TimestampPath != "" {
 		if c.TimestampMode == "" {
@@ -611,8 +614,16 @@ func poll(ctx context.Context, c pollConfig, client *http.Client, now time.Time)
 		}
 		if c.SuccessPath != "" {
 			raw, ok := lookup(doc, c.SuccessPath)
-			v, valid := raw.(string)
-			if !ok || !valid || v != c.SuccessValue {
+			matched := false
+			if ok && c.SuccessValueInteger != nil {
+				if num, valid := raw.(json.Number); valid {
+					n, err := num.Int64()
+					matched = err == nil && n == *c.SuccessValueInteger
+				}
+			} else if v, valid := raw.(string); ok && valid {
+				matched = v == c.SuccessValue
+			}
+			if !matched {
 				return nil, errors.New("application response reported unsuccessful status")
 			}
 		}
