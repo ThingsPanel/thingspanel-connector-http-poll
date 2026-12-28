@@ -18,14 +18,29 @@ try: state=read_private(statefile)
 except FileNotFoundError: state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
-for task,file,profile_name,expected in [
-    ('T001','T001-apsystems-ez1.json','pv',{'pv1_power':120,'pv2_power':200,'pv_power':320,'pv1_energy':12,'pv2_energy':23,'pv_energy':35}),
-    ('T007','T007-iammeter-1p.json','Data-ch1-grid',{'active_power':-320,'energy':123.5,'return_energy':7.1})]:
-    profile=next(p for p in json.loads((root/file).read_text())['profiles'] if p['profile']==profile_name)
+# The first Data/grid profile was accepted earlier; test only the remaining 11.
+file='T007-iammeter-1p.json'
+profiles=json.loads((root/file).read_text())['profiles']
+assert len(profiles)==12
+baseline=[(-320,123.5,7.1),(450,80.4,12.3),(-670,91.2,14.5)]
+recovery=[(0,124.5,7.2),(0,81.4,12.4),(0,92.2,14.6)]
+def expected_values(row,role):
+    p,e,r=row
+    return {'active_power':-p if role=='pv' else p,
+            'energy':r if role=='pv' else e,
+            'return_energy':e if role=='pv' else r}
+for profile in profiles:
+    profile_name=profile['profile']
+    if profile_name=='Data-ch1-grid':continue
+    shape,channel,role=profile_name.split('-')
+    ix=int(channel[-1])-1
+    task='T007-'+profile_name
+    expected=expected_values(baseline[ix],role)
+    after=expected_values(recovery[ix],role)
     cfg=profile['poll_config'].copy()
-    cfg['endpoint']='http://172.31.219.240:8080'+urllib.parse.urlsplit(cfg['endpoint']).path
+    cfg['endpoint']='http://172.31.219.240:8080'+urllib.parse.urlsplit(cfg['endpoint']).path+'?fixture_shape='+shape
     cfg['interval_seconds']=10
-    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-IAMMETER-LAB-1'
+    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-IAMMETER-LAB-'+profile_name
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})
@@ -67,5 +82,5 @@ for task,file,profile_name,expected in [
             assert len(hits)==1
             d=hits[0]
         assert d.get('id')
-        persist(task,{'device_id':d['id'],'device_number':device['device_number'],'expected':expected});print(task,'Actual platform bound device',d['id'])
+        persist(task,{'device_id':d['id'],'device_number':device['device_number'],'expected':expected,'after':after});print(task,'Actual platform bound device',d['id'])
 print('BIND COMPLETE')

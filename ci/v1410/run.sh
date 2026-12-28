@@ -164,7 +164,11 @@ step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BA
 step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$BASE/private/simulator" "$CI/simulator.go"
 # Container runs nonroot, so make only binary and synthetic fixture directory readable. Mount the binary itself, not private root.
 chmod 755 "$BASE/private/simulator"
-step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$CI/fixtures,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+mkdir -m 755 "$BASE/private/t007-fixtures"
+printf baseline > "$BASE/private/t007-fixtures/phase"
+chmod 644 "$BASE/private/t007-fixtures/phase"
+note "T007 exact Kit template sha256 $(sha256sum "$CI/T007-iammeter-1p.json" | cut -d' ' -f1)"
+step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$BASE/private/t007-fixtures,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 step start-official-agent python3 tools/agent_host.py up --stack-dir "$PWD" --agent-dir "$PWD/.tp-agent" --agent-bin "$BASE/private/tp-agent-linux-amd64" --catalog "$BASE/private/catalog/plugin-catalog.json" --trust-root "$BASE/private/trust/lab-only-root.pem" --agent-image 'registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281' --network "${TP819_PROJECT}_thingspanel_network" --defer-scope-watcher
 STAGE=actual-install
 # Capture only fixed, non-secret install fields even on a failing activation.
@@ -186,8 +190,8 @@ python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) T007-(Data-ch1-(pv|charge)|Datas-ch[123]-(pv|grid|charge)) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|missing data reported offline|zero and counter recovery current|zero and counter recovery history|recovery online|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
+note 'PASS remaining 11 T007 fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
 note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); physical hardware and formal release NOT tested'

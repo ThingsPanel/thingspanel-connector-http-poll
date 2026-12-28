@@ -4,7 +4,7 @@ from lab_api import *
 from math import isclose
 admin, tenant=init()
 state=read_private('p001-bound-ids.json')
-assert set(state)=={'T001','T007'}
+assert len(state)==11 and all(k.startswith('T007-') for k in state) and 'T007-Data-ch1-grid' not in state
 
 def equal_number(v,w):
     return not isinstance(v,bool) and isinstance(v,(float,int)) and isclose(v,w,rel_tol=0,abs_tol=1e-8)
@@ -52,6 +52,28 @@ for task,info in state.items():
     wait_for(task+' exact current values through tenant API',lambda:current(info))
     wait_for(task+' exact history data through tenant API',lambda:history(info))
     wait_for(task+' online through tenant API',lambda:online(info))
+# A synthetic transport loss followed by zero active power and changed counters.
+# Only the private fixture file changes; no device or production control API.
+phase_file=ROOT.parent/'private'/'t007-fixtures'/'phase'
+def phase(name):
+    temp=phase_file.with_suffix('.tmp')
+    temp.write_text(name)
+    temp.chmod(0o644)
+    temp.replace(phase_file)
+def offline(info):
+    status=api('GET','/api/v1/device/online/status/'+info['device_id'],tenant)
+    return status.get('is_online')==0 or status.get('device_status')==0
+phase('missing')
+for task,info in state.items():
+    wait_for(task+' missing data reported offline',lambda:offline(info))
+phase('unavailable')
+time.sleep(25)
+phase('recovery')
+for task,info in state.items():
+    info['expected']=info['after']
+    wait_for(task+' zero and counter recovery current',lambda:current(info))
+    wait_for(task+' zero and counter recovery history',lambda:history(info))
+    wait_for(task+' recovery online',lambda:online(info))
 # All device IDs here were created by this run in the fresh, isolated test tenant.
 # Official deletion removes the test binding; validate independent discovery reports unbound.
 for task,info in state.items():
