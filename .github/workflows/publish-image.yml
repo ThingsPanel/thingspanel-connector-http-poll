@@ -1,6 +1,11 @@
 name: Build and publish connector image
 on:
   workflow_dispatch:
+    inputs:
+      p001_v111_candidate:
+        description: "Explicitly build unique P001 1.1.1 test candidate from PR3; NEVER publish 1.0.0"
+        type: boolean
+        default: false
 permissions:
   contents: read
   packages: write
@@ -9,8 +14,18 @@ concurrency:
   cancel-in-progress: false
 jobs:
   image:
+    # Fail closed: PR3 never enters the historic fixed 1.0.0 publishing job,
+    # and requesting candidate mode on any ref also disables this job.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/tp819/p001-freshness-gate' && !inputs.p001_v111_candidate }}
     runs-on: ubuntu-latest
     steps:
+      - name: Fail closed on source-guards candidate dispatch
+        env:
+          P001_V111_REQUESTED: ${{ inputs.p001_v111_candidate && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          [[ "$GITHUB_REF" != refs/heads/tp819/p001-freshness-gate && "$P001_V111_REQUESTED" == 0 ]]
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
@@ -39,3 +54,73 @@ jobs:
           echo "Image: ghcr.io/thingspanel/thingspanel-connector-http-poll@${{ steps.publish.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Source revision: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           docker buildx imagetools inspect "ghcr.io/thingspanel/thingspanel-connector-http-poll@${{ steps.publish.outputs.digest }}"
+
+  candidate:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/tp819/p001-freshness-gate' && inputs.p001_v111_candidate == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Verify exact source and unique candidate tag
+        id: identity
+        env:
+          P001_V111_REQUESTED: ${{ inputs.p001_v111_candidate && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/tp819/p001-freshness-gate && "$P001_V111_REQUESTED" == 1 ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
+          TAG="candidate-1.1.1-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          export TAG
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.parse
+          entry=json.load(open('plugin-catalog-entry.example.json'))
+          assert entry['id']=='http-poll' and entry['version']=='1.1.1' and entry['image_id']=='sha256:'+'0'*64
+          assert 'USER 65534:65534' in open('Dockerfile').read().splitlines()
+          repo='thingspanel/thingspanel-connector-http-poll'
+          q=urllib.parse.urlencode({'scope':f'repository:{repo}:pull','service':'ghcr.io'})
+          with urllib.request.urlopen('https://ghcr.io/token?'+q,timeout=20) as r: token=json.load(r)['token']
+          req=urllib.request.Request('https://ghcr.io/v2/'+repo+'/tags/list',headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+          with urllib.request.urlopen(req,timeout=20) as r: tags=json.load(r)['tags']
+          assert isinstance(tags,list) and os.environ['TAG'] not in tags, 'unique candidate tag already exists'
+          PY
+          echo "tag=ghcr.io/thingspanel/thingspanel-connector-http-poll:$TAG" >> "$GITHUB_OUTPUT"
+          sudo apt-get update && sudo apt-get install -y mosquitto
+          go test -race -count=1 ./... && go vet ./... && go build ./...
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build exact unique candidate (no release tag or marketplace call)
+        id: publish
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.identity.outputs.tag }}
+          provenance: false
+          sbom: false
+      - name: Pull actual digest and verify each image and license bytes
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+          CANDIDATE_TAG: ${{ steps.identity.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 ci/verify-v111-candidate-registry.py
+          cat candidate-evidence.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: P001-v111-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-evidence.json
+          if-no-files-found: error
+          retention-days: 30
