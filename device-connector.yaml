@@ -2,11 +2,12 @@ apiVersion: device-connector/v1alpha1
 kind: DeviceConnectorManifest
 metadata:
   name: http-poll
-  displayName: "HTTP 主动采集（只读）"
+  displayName: "HTTP 主动采集（默认监测）"
   connectorKey: http-poll
-  version: "1.0.0"
+  version: "1.1.1"
 spec:
-  image: registry.example.com/thingspanel/http-poll:1.0.0
+  # Placeholder only; replace with verified immutable candidate digest after approval.
+  image: registry.example.com/thingspanel/http-poll:1.1.1
   httpPort: 9001
   healthCheckPath: /health
   mqttTopicPrefix: "plugin/http-poll/"
@@ -16,9 +17,9 @@ spec:
     integration_kind: service_access
   envVars:
     LOG_LEVEL: "info"
-    SERVICE_SYNC_INTERVAL: "60s"
+    SERVICE_SYNC_INTERVAL: "10s"
     # Operator must replace with actual approved device/API target CIDRs.
-    HTTP_POLL_ALLOWED_CIDRS: "192.0.2.10/32"
+    HTTP_POLL_ALLOWED_CIDRS: ""
   resources:
     cpuRequest: "100m"
     memoryRequest: "64Mi"
