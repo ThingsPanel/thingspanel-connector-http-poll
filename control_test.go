@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+ "time"
+ "errors"
+ "io"
+ "strings"
 	"encoding/json"
 	sdk "github.com/thingspanel/device-connector-sdk-go"
 	"net/http"
@@ -80,4 +84,53 @@ func TestSmartThingsCanonicalRequest(t *testing.T) {
 	if validateControl(c) == nil {
 		t.Fatal("accepted arbitrary URL")
 	}
+}
+
+func TestSlowControlDoesNotBlockOtherBindings(t *testing.T){
+  entered:= make(chan struct{},1);var writes atomic.Int32
+  a:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+    if r.Method=="POST"{writes.Add(1); _=json.NewEncoder(w).Encode(map[string]bool{"success":true});return}
+    if writes.Load()>0{select{case entered<-struct{}{}:default:};<-r.Context().Done();return}
+    _=json.NewEncoder(w).Encode(map[string]any{"state":map[string]any{"on":false,"bri":100},"info":map[string]any{"mac":"001122334455"}})
+  }));defer a.Close()
+  b:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){_ =json.NewEncoder(w).Encode(map[string]any{"state":map[string]any{"on":false,"bri":100},"info":map[string]any{"mac":"001122334456"}})}));defer b.Close()
+  h:=newHandler(sdk.ConnectorInfo{});h.enableControl=true;h.allowedCIDRs,_=parseAllowCIDRs("127.0.0.0/8");defer h.clearBindings()
+  for _,x:=range []struct{id,url,mac string}{{"a",a.URL,"001122334455"},{"b",b.URL,"001122334456"}}{
+    c:=map[string]any{"remote_id":x.mac,"poll_config":map[string]any{"endpoint":x.url+"/json","control_profile":"wled","timeout_seconds":5,"device_id_path":"/info/mac","fields":[]map[string]any{{"key":"on","path":"/state/on"},{"key":"brightness_raw","path":"/state/bri"}}}}
+    if e:=h.OnDeviceAdd(context.Background(),sdk.DeviceAddRequest{DeviceID:x.id,DeviceConfig:c,AccessToken:"fixture"});e!=nil{t.Fatal(e)}
+  }
+  h.publishOverride=func(id,token string,payload map[string]any,online bool)error{if id!="b"||!online{return errors.New("not b")};return nil}
+ done:=make(chan sdk.CommandResponse,1)
+  go func(){r,_:=h.OnCommand(context.Background(),sdk.CommandRequest{DeviceID:"a",Command:map[string]any{"method":"set_power","params":map[string]any{"on":true}}});done<-r}()
+  select{case <-entered:case <-time.After(2*time.Second):t.Fatal("no slow readback")}
+  other:=make(chan bool,1)
+  go func(){for _,j:=range h.jobs(){if len(j.bindings)==1&&j.bindings[0].id=="b"{h.runJob(context.Background(),j);break}}
+    _=h.OnDeviceDelete(context.Background(),sdk.DeviceDeleteRequest{DeviceID:"b"});other<-true}()
+  select{case <-other:case <-time.After(time.Second):t.Fatal("B blocked by A")}
+  _=h.OnDeviceDelete(context.Background(),sdk.DeviceDeleteRequest{DeviceID:"a"})
+  select{case r:=<-done:if r.OK{t.Fatal("cancelled command falsely succeeded")};case <-time.After(time.Second):t.Fatal("A not cancelled")}
+  if writes.Load()!=1{t.Fatal("unexpected writes")}
+}
+type controlTransport func(*http.Request)(*http.Response,error)
+func(f controlTransport) RoundTrip(r *http.Request)(*http.Response,error){return f(r)}
+func TestSmartThingsAcceptedReadback(t *testing.T){
+ for _,applied:=range []bool{true,false}{ t.Run(map[bool]string{true:"switch-changed",false:"accepted-but-stale"}[applied],func(t *testing.T){
+    h:=newHandler(sdk.ConnectorInfo{});h.enableControl=true;defer h.clearBindings()
+    uuid:="12345678-1234-1234-1234-123456789abc"
+    c:=map[string]any{"remote_id":uuid,"poll_config":map[string]any{"endpoint":"https://api.smartthings.com/v1/devices/"+uuid+"/status","control_profile":"smartthings-switch","static_device_id":uuid,"auth":map[string]any{"type":"bearer","token":"fixture"},"timeout_seconds":1,"fields":[]map[string]any{{"key":"switch_state","path":"/components/main/switch/switch/value"}}}}
+    if e:=h.OnDeviceAdd(context.Background(),sdk.DeviceAddRequest{DeviceID:"st",DeviceConfig:c,AccessToken:"fixture"});e!=nil{t.Fatal(e)}
+    st,e:=h.stateFor(h.bound["st"].config);if e!=nil{t.Fatal(e)};var writes int;on:=false
+    st.client=&http.Client{Transport:controlTransport(func(r *http.Request)(*http.Response,error){
+      if r.URL.Host!="api.smartthings.com"||r.URL.Scheme!="https"||r.Header.Get("Authorization")!="Bearer fixture"{return nil,errors.New("route/auth")}
+      var body string
+      if r.Method=="POST"&&strings.HasSuffix(r.URL.Path,"/commands"){
+        writes++;raw,_:=io.ReadAll(r.Body);if string(raw)!=`{"commands":[{"capability":"switch","command":"on","component":"main"}]}`{return nil,errors.New("bad command")}
+        if applied{on=true};body=`{"results":[{"status":"ACCEPTED"}]}`
+      }else if r.Method=="GET"&&strings.HasSuffix(r.URL.Path,"/status"){
+        state:="off";if on{state="on"};body=`{"components":{"main":{"switch":{"switch":{"value":"`+state+`"}}}}}`
+      }else{return nil,errors.New("bad route")}
+      return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(body)),Header:make(http.Header),Request:r},nil
+    })}
+    r,e:=h.OnCommand(context.Background(),sdk.CommandRequest{DeviceID:"st",Command:map[string]any{"method":"set_power","params":map[string]any{"on":true}}});if e!=nil||r.OK!=applied||writes!=1{t.Fatalf("expected %v verified and single write, got %v / %v / %d",applied,r,e,writes)}
+  })}
 }
