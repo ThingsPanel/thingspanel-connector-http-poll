@@ -1,6 +1,11 @@
 name: Draft owner-backend WLED command isolated CE acceptance
 on:
   workflow_dispatch:
+    inputs:
+      full_regression:
+        description: "Opt in to exact merged owner backend + WLED and AirGradient regression (not stock)"
+        type: boolean
+        default: false
   push:
     branches: [draft/managed-command-v1410]
     paths: ['.github/workflows/managed-command-owner-v1410.yml', 'ci/v1410/owner-gate-revision.txt']
@@ -11,6 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
+      TP819_OWNER_FULL_REGRESSION: ${{ inputs.full_regression && '1' || '0' }}
       TP819_PROJECT: tp819-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Install isolated broker fixture dependency
@@ -19,7 +25,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate harness syntax before build
-        run: bash -n ci/v1410/run.sh && python3 -m py_compile ci/v1410/managed_control.py ci/v1410/control_dispatch.py ci/v1410/control_evidence.py
+        run: |
+          bash -n ci/v1410/run.sh && python3 -m py_compile ci/v1410/managed_control.py ci/v1410/control_dispatch.py ci/v1410/control_evidence.py
+          if [[ "$TP819_OWNER_FULL_REGRESSION" == 1 ]]; then
+            python3 -m py_compile ci/v1410/airgradient_bind.py ci/v1410/airgradient_dispatch.py
+          fi
       - name: MQTT wire and journal tests
         run: go test -v -run 'TestCommandJournalRecovery|TestWireStrict|TestManagedControlMQTTFixture|TestSlowControlDoesNotBlockOtherBindings|TestSmartThingsAcceptedReadback|TestOwnerManagedControlMQTTFixture|TestOwnerOldPlatformAndWrongIdentity|TestAirGradientBoundControl|TestAirGradientAuthorizationFence' ./... && go test ./... && go vet ./...
       - uses: actions/setup-go@v5
@@ -28,7 +38,7 @@ jobs:
           cache: false
       - name: Build exact disposable community backend candidate
         env:
-          BACKEND_COMMIT: 3afe6c05d4838fe4b57cba9e6a502a77afe34f8a
+          BACKEND_COMMIT: ${{ inputs.full_regression && '4bcf56047e6b23dde80d98cec42243771ad200a0' || '3afe6c05d4838fe4b57cba9e6a502a77afe34f8a' }}
         run: |
           set -euo pipefail
           src="$RUNNER_TEMP/owner-backend-src"
@@ -74,7 +84,7 @@ jobs:
           # identities must also be owned by root for cap_drop: ALL containers.
           # Use the disposable runner's root install path, not permissive chmod.
           rc=0
-          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_OS=$RUNNER_OS" "RUNNER_ARCH=$RUNNER_ARCH" "RUNNER_TEMP=$RUNNER_TEMP" "TP819_PROJECT=$TP819_PROJECT" "TP819_LAB_DIR=$TP819_LAB_DIR" "TP819_EVIDENCE=$TP819_EVIDENCE" "TP819_COMMAND_CONTROL_GATE=$TP819_COMMAND_CONTROL_GATE" "TP819_CANDIDATE_BACKEND_IMAGE=$TP819_CANDIDATE_BACKEND_IMAGE" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$PWD" bash ci/v1410/run.sh || rc=$?
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_OS=$RUNNER_OS" "RUNNER_ARCH=$RUNNER_ARCH" "RUNNER_TEMP=$RUNNER_TEMP" "TP819_PROJECT=$TP819_PROJECT" "TP819_LAB_DIR=$TP819_LAB_DIR" "TP819_EVIDENCE=$TP819_EVIDENCE" "TP819_COMMAND_CONTROL_GATE=$TP819_COMMAND_CONTROL_GATE" "TP819_CANDIDATE_BACKEND_IMAGE=$TP819_CANDIDATE_BACKEND_IMAGE" "TP819_OWNER_FULL_REGRESSION=$TP819_OWNER_FULL_REGRESSION" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$PWD" bash ci/v1410/run.sh || rc=$?
           # Hand only the sanitized artifact and its directories back to runner.
           if sudo test -f "$TP819_EVIDENCE/acceptance.txt"; then
             sudo chown "$(id -u):$(id -g)" "$(dirname "$TP819_LAB_DIR")" "$TP819_EVIDENCE" "$TP819_EVIDENCE/acceptance.txt"

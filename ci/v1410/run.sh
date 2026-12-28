@@ -9,6 +9,11 @@ umask 077
 REPO=$(pwd -P)
 CI="$REPO/ci/v1410"
 GUARDS="${TP819_SOURCE_GUARDS_GATE:-0}"
+FULL_OWNER="${TP819_OWNER_FULL_REGRESSION:-0}"
+[[ "$FULL_OWNER" == 0 || "$FULL_OWNER" == 1 ]]
+if [[ "$FULL_OWNER" == 1 ]]; then
+  [[ "$GUARDS" == 0 && "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 && "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 0 ]]
+fi
 [[ "$GUARDS" == 0 || "$GUARDS" == 1 ]]
 if [[ "$GUARDS" == 1 ]]; then
   [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 0 && "${TP819_COMMAND_CONTROL_GATE:-0}" == 0 ]]
@@ -59,6 +64,9 @@ esac
 if [[ "$GUARDS" == 1 ]]; then
   note 'source guard acceptance T053 + T039, no control/backend override'
   step owner-regression-tests go test -count=1 ./...
+fi
+if [[ "$FULL_OWNER" == 1 ]]; then
+  note "owner full regression: merged CE candidate 4bcf56047e6b23dde80d98cec42243771ad200a0; NOT stock CE control; WLED + AirGradient synthetic only"
 fi
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
@@ -198,6 +206,9 @@ step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BA
 # Simulator has no exposed port; P001's egress allowlist is this one /32 fixture.
 SIM="$CI/simulator.go"
 FIXTURE="$CI/fixtures"
+if [[ "$FULL_OWNER" == 1 ]]; then
+  SIM="$CI/owner_regression/simulator.go"
+fi
 if [[ "$GUARDS" == 1 ]]; then
   SIM="$CI/source_guards/simulator.go"
   FIXTURE="$BASE/private/fixture"
@@ -224,6 +235,10 @@ note 'PASS official API install state enabled; not merely a health probe'
 if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   step running-exact-public-image python3 "$CI/verify_running_image.py" "$IMAGE"
   note "PASS official Agent activated container uses exact public image config $IMAGE"
+fi
+if [[ "$FULL_OWNER" == 1 ]]; then
+  step running-exact-owner-regression-source-image python3 "$CI/verify_running_image.py" "$IMAGE"
+  note "PASS exact activated owner regression candidate image config $IMAGE"
 fi
 if [[ "$GUARDS" == 1 ]]; then
   step running-exact-source-image python3 "$CI/verify_running_image.py" "$IMAGE"
@@ -296,4 +311,21 @@ if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
     note "PASS $STAGE"
   done
   note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
+  if [[ "$FULL_OWNER" == 1 ]]; then
+    for phase in airgradient-native-binding airgradient-command-dispatch; do
+      STAGE="$phase"
+      case "$phase" in
+        airgradient-native-binding) fixture=airgradient_bind.py ;;
+        airgradient-command-dispatch)
+          step refresh-airgradient-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+          STAGE="$phase"; fixture=airgradient_dispatch.py ;;
+      esac
+      note "START $STAGE"
+      rc=0
+      python3 "$CI/$fixture" > "$BASE/private/$STAGE.log" 2>&1 || rc=$?
+      python3 "$CI/control_evidence.py" "$BASE/private/$STAGE.log" >> "$E"
+      if ((rc)); then exit "$rc"; fi
+      note "PASS $STAGE"
+    done
+  fi
 fi

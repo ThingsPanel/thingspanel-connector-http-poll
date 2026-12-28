@@ -1,6 +1,9 @@
 """Report only fixed synthetic fixture stage labels and numerical errors."""
 import pathlib, re, sys
 allowed = {
+    "PASS AirGradient native model and service binding",
+    "PASS AirGradient display brightness readback and duplicate fence",
+    "PASS AirGradient LED brightness readback and actual platform ACK",
     "CHECK login", "CHECK plugin-info", "CHECK config-built", "CHECK service-access",
     "CHECK discovery", "CHECK model-created", "CHECK model-published", "CHECK snapshot",
     "CHECK config-created", "CHECK config-read", "CHECK config-bound", "CHECK device-bound",
