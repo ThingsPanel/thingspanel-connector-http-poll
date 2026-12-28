@@ -1,1 +1,1 @@
-Exact backend 82853e06a6d7f5339297a299122bf381bf9e31e6; owner migration through installer; synthetic WLED power/brightness and duplicate receipt.
+Candidate platform installed; use MQTT/B service configuration and bounded fixture diagnostics.
