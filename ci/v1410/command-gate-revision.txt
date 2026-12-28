@@ -1,0 +1,1 @@
+binding cancellation, independent endpoint serialization, WLED brightness CE and SmartThings transport readback tests
