@@ -1,18 +1,47 @@
 {
+  "auth_type": "bearer",
+  "auth_token": "REPLACE_WITH_AUTHORIZED_TOKEN",
   "poll_config": {
     "endpoint": "https://api.smartthings.com/v1/devices/00000000-0000-0000-0000-000000000000/status",
-    "auth": {"type": "bearer"},
     "interval_seconds": 120,
     "records_path": "",
     "static_device_id": "00000000-0000-0000-0000-000000000000",
     "fields": [
-      {"key": "switch_state", "path": "/components/main/switch/switch/value", "required": false},
-      {"key": "temperature_reported", "path": "/components/main/temperatureMeasurement/temperature/value", "required": false},
-      {"key": "temperature_unit", "path": "/components/main/temperatureMeasurement/temperature/unit", "required": false},
-      {"key": "humidity_reported", "path": "/components/main/relativeHumidityMeasurement/humidity/value", "required": false},
-      {"key": "battery_reported", "path": "/components/main/battery/battery/value", "required": false},
-      {"key": "power_reported", "path": "/components/main/powerMeter/power/value", "required": false},
-      {"key": "power_unit", "path": "/components/main/powerMeter/power/unit", "required": false}
+      {
+        "key": "switch_state",
+        "path": "/components/main/switch/switch/value",
+        "required": false
+      },
+      {
+        "key": "temperature_reported",
+        "path": "/components/main/temperatureMeasurement/temperature/value",
+        "required": false
+      },
+      {
+        "key": "temperature_unit",
+        "path": "/components/main/temperatureMeasurement/temperature/unit",
+        "required": false
+      },
+      {
+        "key": "humidity_reported",
+        "path": "/components/main/relativeHumidityMeasurement/humidity/value",
+        "required": false
+      },
+      {
+        "key": "battery_reported",
+        "path": "/components/main/battery/battery/value",
+        "required": false
+      },
+      {
+        "key": "power_reported",
+        "path": "/components/main/powerMeter/power/value",
+        "required": false
+      },
+      {
+        "key": "power_unit",
+        "path": "/components/main/powerMeter/power/unit",
+        "required": false
+      }
     ]
   }
 }
