@@ -90,6 +90,20 @@ func reconcileOnce(ctx context.Context, platform *sdk.PlatformClient, h *handler
 				slog.Warn("could not apply binding")
 				continue
 			}
+			h.mu.Lock()
+			if b := h.bound[id]; b != nil {
+				n := value(dev, "device_number")
+				if b.platformNumber != n {
+					if b.client != nil {
+						b.client.Disconnect(100)
+						b.client = nil
+					}
+					b.platformNumber = n
+					h.nextGeneration++
+					b.generation = h.nextGeneration
+				}
+			}
+			h.mu.Unlock()
 			seen[id] = true
 		}
 	}
@@ -119,3 +133,37 @@ func sameConfig(a, b map[string]any) bool {
 	return string(x) == string(y)
 }
 func getenv(k string) string { return strings.TrimSpace(os.Getenv(k)) }
+
+func freshPlatformRoute(ctx context.Context, platform *sdk.PlatformClient, id, number, token string, expected map[string]any) bool {
+	raw, e := platform.ServiceAccessList(ctx)
+	if e != nil {
+		return false
+	}
+	var rows []map[string]any
+	if json.Unmarshal(raw, &rows) != nil {
+		return false
+	}
+	matches := 0
+	for _, a := range rows {
+		ds, _ := a["devices"].([]any)
+		for _, item := range ds {
+			d, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if value(d, "id") == id && value(d, "device_number") == number && value(parseMap(d["voucher"]), "username") == token {
+				cfg := clone(parseMap(a["voucher"]))
+				proto := parseMap(d["protocol_config"])
+				cfg["remote_id"] = proto["remote_id"]
+				delete(cfg, "device_number")
+				if n := value(proto, "device_number"); n != "" {
+					cfg["device_number"] = n
+				}
+				if sameConfig(cfg, expected) {
+					matches++
+				}
+			}
+		}
+	}
+	return matches == 1
+}
