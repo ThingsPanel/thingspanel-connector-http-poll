@@ -18,24 +18,31 @@ import (
 )
 
 type pollState struct {
-	mu       sync.Mutex
-	client   *http.Client
-	next     time.Time
-	seq      uint64
-	failures int
-	samples  []sample
-	err      error
+	mu          sync.Mutex
+	client      *http.Client
+	nextCommand time.Time
+	next        time.Time
+	seq         uint64
+	failures    int
+	samples     []sample
+	err         error
 }
 type binding struct {
-	config     pollConfig
-	raw        map[string]any
-	token      string
-	remoteID   string
-	generation uint64
-	lastSeq    uint64
-	client     mqtt.Client
+	config         pollConfig
+	raw            map[string]any
+	token          string
+	remoteID       string
+	generation     uint64
+	platformNumber string
+	lastSeq        uint64
+	client         mqtt.Client
 }
 type handler struct {
+	enableControl   bool
+	managedControl  bool
+	commandSlots    chan struct{}
+	commandJournal  *commandJournal
+	freshRoute      func(context.Context, string, string, string, map[string]any) bool
 	allowedCIDRs    []*net.IPNet
 	info            sdk.ConnectorInfo
 	mu              sync.Mutex
@@ -48,7 +55,7 @@ type handler struct {
 }
 
 func newHandler(info sdk.ConnectorInfo) *handler {
-	return &handler{info: info, bound: map[string]*binding{}, states: map[string]*pollState{}, active: map[string]bool{}, reconcile: make(chan struct{}, 1)}
+	return &handler{commandSlots: make(chan struct{}, 8), info: info, bound: map[string]*binding{}, states: map[string]*pollState{}, active: map[string]bool{}, reconcile: make(chan struct{}, 1)}
 }
 func value(m map[string]any, key string) string { s, _ := m[key].(string); return strings.TrimSpace(s) }
 func marshal(v any) string                      { b, _ := json.Marshal(v); return string(b) }
@@ -411,6 +418,35 @@ func (h *handler) publishLocked(id string, b *binding, payload map[string]any, o
 			return errors.New("MQTT connect failed")
 		}
 		b.client = c
+		if h.managedControl && b.config.ControlProfile != "" && deviceNumberPattern.MatchString(b.platformNumber) {
+			gen := b.generation
+			topic := "plugin/http-poll/devices/command/" + b.platformNumber + "/+"
+			token := c.Subscribe(topic, 1, func(client mqtt.Client, m mqtt.Message) {
+				if len(m.Payload()) > 4096 || m.Retained() {
+					return
+				}
+				select {
+				case h.commandSlots <- struct{}{}:
+					body := append([]byte(nil), m.Payload()...)
+					topic, retained, dup := m.Topic(), m.Retained(), m.Duplicate()
+					go func() {
+						defer func() { <-h.commandSlots }()
+						h.receiveCommand(client, id, gen, topic, body, retained, dup)
+					}()
+				default:
+				}
+			})
+			if !token.WaitTimeout(5*time.Second) || token.Error() != nil {
+				c.Disconnect(100)
+				b.client = nil
+				return errors.New("MQTT command subscription failed")
+			}
+			if st, ok := token.(*mqtt.SubscribeToken); !ok || st.Result()[topic] != 1 {
+				c.Disconnect(100)
+				b.client = nil
+				return errors.New("MQTT command subscription rejected")
+			}
+		}
 	}
 	send := func(topic string, msg []byte) error {
 		t := b.client.Publish(topic, 1, false, msg)
