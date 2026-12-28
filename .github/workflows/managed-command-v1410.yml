@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [draft/managed-command-v1410]
+    paths: ['ci/v1410/command-gate-revision.txt']
 permissions:
   contents: read
 jobs:
@@ -18,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: MQTT wire and journal tests
-        run: go test -v -run 'TestCommandJournalRecovery|TestWireStrict|TestManagedControlMQTTFixture' ./... && go test ./... && go vet ./...
+        run: go test -v -run 'TestCommandJournalRecovery|TestWireStrict|TestManagedControlMQTTFixture|TestSlowControlDoesNotBlockOtherBindings|TestSmartThingsAcceptedReadback' ./... && go test ./... && go vet ./...
       - name: Actual isolated platform acceptance (no publication)
         run: |
           export TP819_LAB_DIR="$RUNNER_TEMP/$TP819_PROJECT/stack"
