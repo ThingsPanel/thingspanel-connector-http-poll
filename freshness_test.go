@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -211,5 +212,43 @@ func TestFreshnessCozifyExactDraftVoucher(t *testing.T) {
 	c, e := parseConfig(map[string]any{"poll_config": p})
 	if e != nil || len(c.Fields) != 10 {
 		t.Fatal("actual template voucher rejected", e)
+	}
+	full, err := json.Marshal(map[string]any{"poll_config": p})
+	if err != nil || len(full) <= 999 {
+		t.Fatal("expected full voucher exceeds stock 999-byte limit", len(full), err)
+	}
+	for _, f := range p["fields"].([]any) {
+		m := f.(map[string]any)
+		if m["scale"] == float64(1) {
+			delete(m, "scale")
+		}
+		if m["offset"] == float64(0) {
+			delete(m, "offset")
+		}
+		if m["required"] == true {
+			delete(m, "required")
+		}
+	}
+	delete(p, "auth")
+	compact, e := json.Marshal(map[string]any{"poll_config": p})
+	if e != nil || len(compact) > 999 {
+		t.Fatal("compact exact voucher too large", len(compact), e)
+	}
+	d, e := parseConfig(map[string]any{"poll_config": p})
+	if e != nil || d.Auth.Type != "none" || len(d.Fields) != 10 {
+		t.Fatal("compact voucher semantics", e)
+	}
+	now := time.Now()
+	baseline := map[string]any{"type": "HAN_METER_MESSAGE", "ts": json.Number(fmt.Sprint(now.UnixMilli())), "pi": []any{json.Number("350")}, "pe": []any{json.Number("0")}, "ic": json.Number("123.5"), "ec": json.Number("2.1"), "u": []any{json.Number("230"), json.Number("231"), json.Number("229")}, "i": []any{json.Number("1"), json.Number("2"), json.Number("3")}}
+	before, e := mapSample(baseline, c, now, now)
+	after, e2 := mapSample(baseline, d, now, now)
+	if e != nil || e2 != nil || before.Err != nil || after.Err != nil || !reflect.DeepEqual(before, after) || len(after.Values) != 10 {
+		t.Fatal("default compression changed complete sample", before, after, e, e2)
+	}
+	delete(baseline, "u")
+	before, e = mapSample(baseline, c, now, now)
+	after, e2 = mapSample(baseline, d, now, now)
+	if e != nil || e2 != nil || before.Err != nil || after.Err != nil || !reflect.DeepEqual(before, after) || len(after.Values) != 7 {
+		t.Fatal("default compression changed optional fields", before, after, e, e2)
 	}
 }

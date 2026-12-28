@@ -34,7 +34,14 @@ for task,file,profile_name,expected in [
     assert cfg['timestamp_path']=='/ts' and cfg['timestamp_mode']=='unix_ms' and cfg['success_path']=='/type' and cfg['success_value']=='HAN_METER_MESSAGE'
     assert all(f['read_write_flag']=='R' for f in profile['legacy_thing_model']['telemetry'])
     if cfg.get('static_device_id'):cfg['static_device_id']='TP819-COZIFY-LAB-1'
+    # Official v1.4.9 service_access.voucher column is VARCHAR(999).
+    # Only omit values equal to existing parser defaults; retain optional-false,
+    # field units (numeric coercion), paths and every freshness setting.
+    cfg['fields']=[{k:v for k,v in f.items() if not ((k=='scale' and v==1) or (k=='offset' and v==0) or (k=='required' and v is True))} for f in cfg['fields']]
+    if cfg.get('auth')=={'type':'none'}: cfg.pop('auth')
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
+    assert len(voucher.encode('utf-8'))<=999
+    print('PASS T053 bind voucher within 999 bytes',flush=True)
     print("PASS T053 bind exact template config",flush=True)
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})

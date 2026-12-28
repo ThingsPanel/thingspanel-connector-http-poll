@@ -170,7 +170,7 @@ set +e
 python3 "$CI/p001_bind.py" > "$BASE/private/bind.log" 2>&1
 bind_rc=$?
 set -e
-grep -E '^(PASS T053 bind (registry and voucher form|exact template config|service access|external identity discovery|ten read-only model fields|model config|actual device)|DIAG T053 bind failure [A-Za-z]+ line=[0-9]+|DIAG T053 API (GET|POST) /api/v1/[a-z_/]+: (HTTP [0-9]+, code (None|[0-9]+)|returned code [0-9]+))$' "$BASE/private/bind.log" >> "$E" || true
+grep -E '^(PASS T053 bind (registry and voucher form|voucher within 999 bytes|exact template config|service access|external identity discovery|ten read-only model fields|model config|actual device)|DIAG T053 bind failure [A-Za-z]+ line=[0-9]+|DIAG T053 API (GET|POST) /api/v1/[a-z_/]+: (HTTP [0-9]+, code (None|[0-9]+)|returned code [0-9]+))$' "$BASE/private/bind.log" >> "$E" || true
 count=$(docker logs "$TP819_PROJECT-simulator" 2>&1 | grep -Fxc "T053_SYNTHETIC_POLL baseline" || true)
 note "DIAG T053 baseline simulator GET count $count"
 if ((bind_rc)); then exit "$bind_rc"; fi
