@@ -1,0 +1,27 @@
+{
+  "auth_type": "bearer",
+  "auth_token": "REPLACE_WITH_AUTHORIZED_TOKEN",
+  "poll_config": {
+    "endpoint": "https://gateway.example.invalid/api/v1/production/inverters",
+    "interval_seconds": 300,
+    "timeout_seconds": 10,
+    "records_path": "",
+    "fields": [
+      {
+        "key": "last_report_w",
+        "path": "/lastReportWatts",
+        "unit": "W",
+        "required": true
+      },
+      {
+        "key": "max_report_w",
+        "path": "/maxReportWatts",
+        "unit": "W",
+        "required": true
+      }
+    ],
+    "device_id_path": "/serialNumber",
+    "timestamp_path": "/lastReportDate",
+    "timestamp_mode": "unix"
+  }
+}

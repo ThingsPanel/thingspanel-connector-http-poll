@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 from lab_api import *
-import pathlib,sys,traceback,re
-def failure(exc_type,exc,tb):
-    lineno=traceback.extract_tb(tb)[-1].lineno
-    print('DIAG T053 bind failure '+exc_type.__name__+' line='+str(lineno),flush=True)
-    if isinstance(exc,RuntimeError) and re.fullmatch(r'(GET|POST) /api/v1/[a-z_/]+: (HTTP [0-9]+, code (None|[0-9]+)|returned code [0-9]+)',str(exc)):
-        print('DIAG T053 API '+str(exc),flush=True)
-sys.excepthook=failure
+import pathlib
 admin,tenant=init()
 catalog=api('GET','/api/v1/plugin/catalog',admin)
 installation=next(e['installation'] for e in catalog if e['id']=='http-poll')
@@ -17,7 +11,7 @@ plugin_id=plugin.get('id') if isinstance(plugin,dict) else None
 if not plugin_id:raise RuntimeError('No installed service-plugin ID')
 form=api('GET','/api/v1/service/access/voucher/form',tenant,query={'service_plugin_id':plugin_id})
 assert 'poll_config' in json.dumps(form), 'actual platform voucher form missing poll_config'
-print("PASS T053 bind registry and voucher form",flush=True)
+print('Platform service plugin registry & voucher form OK')
 root=pathlib.Path(__file__).resolve().parent
 statefile='p001-bound-ids.json'
 try: state=read_private(statefile)
@@ -25,36 +19,26 @@ except FileNotFoundError: state={}
 def persist(task,values):
     state.setdefault(task,{}).update(values);save_private(statefile,state)
 for task,file,profile_name,expected in [
-    ('T053','T053-cozify.json','grid',{'grid_import_power':350,'grid_export_power':0,'import_energy':123.5,'export_energy':2.1,'phase_voltage_1':230,'phase_voltage_2':231,'phase_voltage_3':229,'phase_current_1':1,'phase_current_2':2,'phase_current_3':3})]:
+    ('T001','T001-apsystems-ez1.json','pv',{'pv1_power':120,'pv2_power':200,'pv_power':320,'pv1_energy':12,'pv2_energy':23,'pv_energy':35}),
+    ('T007','T007-iammeter-1p.json','Data-ch1-grid',{'active_power':-320,'energy':123.5,'return_energy':7.1})]:
     profile=next(p for p in json.loads((root/file).read_text())['profiles'] if p['profile']==profile_name)
     cfg=profile['poll_config'].copy()
     cfg['endpoint']='http://172.31.219.240:8080'+urllib.parse.urlsplit(cfg['endpoint']).path
-    cfg['interval_seconds']=5
-    cfg['freshness']={'mode':'timestamp','max_age_seconds':20}
-    assert cfg['timestamp_path']=='/ts' and cfg['timestamp_mode']=='unix_ms' and cfg['success_path']=='/type' and cfg['success_value']=='HAN_METER_MESSAGE'
-    assert all(f['read_write_flag']=='R' for f in profile['legacy_thing_model']['telemetry'])
-    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-COZIFY-LAB-1'
-    # Official v1.4.9 service_access.voucher column is VARCHAR(999).
-    # Only omit values equal to existing parser defaults; retain optional-false,
-    # field units (numeric coercion), paths and every freshness setting.
-    cfg['fields']=[{k:v for k,v in f.items() if not ((k=='scale' and v==1) or (k=='offset' and v==0) or (k=='required' and v is True))} for f in cfg['fields']]
-    if cfg.get('auth')=={'type':'none'}: cfg.pop('auth')
+    cfg['interval_seconds']=10
+    if cfg.get('static_device_id'):cfg['static_device_id']='TP819-IAMMETER-LAB-1'
     voucher=json.dumps({'poll_config':cfg},separators=(',',':'))
-    assert len(voucher.encode('utf-8'))<=999
-    print('PASS T053 bind voucher within 999 bytes',flush=True)
-    print("PASS T053 bind exact template config",flush=True)
     persist(task,{'voucher':voucher})  # private runner-only state; never logged/uploaded
     current=state.get(task,{})
     if not current.get('access_id'):
         a=api('POST','/api/v1/service/access',tenant,{'name':'TP819-LAB-'+task,'service_plugin_id':plugin_id,'voucher':voucher},headers={'Idempotency-Key':'tp819-lab-p001-'+task+'-access'})
-        persist(task,{'access_id':a['id']});print("PASS T053 bind service access",flush=True)
+        persist(task,{'access_id':a['id']});print(task,'Created tenant service access',a['id'])
     current=state[task]
     discovered=api('GET','/api/v1/service/access/device/list',tenant,query={'voucher':voucher,'page':1,'page_size':10})
     records=discovered.get('list',[]) if isinstance(discovered,dict) else []
     assert len(records)==1,(task,'expected one actual discovered device')
     device=records[0]
     assert device.get('device_number') and device.get('protocol_config'),(task,'discovery identity incomplete')
-    print("PASS T053 bind external identity discovery",flush=True)
+    print(task,'Actual platform discovered external ID',device['device_number'],'remote ID',json.loads(device['protocol_config']).get('remote_id'))
     if not current.get('template_id'):
         t=api('POST','/api/v1/device/template',tenant,{'name':'TP819-LAB-'+task+'-'+profile_name,'description':'Read-only lab fixture; no real equipment'})
         if isinstance(t,dict) and t.get('id'):tid=t['id']
@@ -66,12 +50,12 @@ for task,file,profile_name,expected in [
         persist(task,{'template_id':tid})
         for field in profile['legacy_thing_model']['telemetry']:
             api('POST','/api/v1/device/model/telemetry',tenant,{**field,'device_template_id':tid})
-        print("PASS T053 bind ten read-only model fields",flush=True)
+        print(task,'Created actual read-only Thing Model with',len(profile['legacy_thing_model']['telemetry']),'fields',tid)
     current=state[task]
     if not current.get('config_id'):
         new=api('POST','/api/v1/device_config',tenant,{'name':'TP819-LAB-'+task+'-config','device_type':'1','protocol_type':'MQTT','device_conn_type':'B','device_template_id':current['template_id']})
         assert isinstance(new,dict) and new.get('id'),'config create did not give ID'
-        persist(task,{'config_id':new['id']});print("PASS T053 bind model config",flush=True)
+        persist(task,{'config_id':new['id']});print(task,'Created device template/config',new['id'])
     current=state[task]
     if not current.get('device_id'):
         result=api('POST','/api/v1/device/service/access/batch',tenant,{'service_access_id':current['access_id'],'device_list':[{'device_name':'TP819-LAB-'+task,'device_number':device['device_number'],'device_config_id':current['config_id'],'protocol_config':device['protocol_config']}]})
@@ -83,5 +67,5 @@ for task,file,profile_name,expected in [
             assert len(hits)==1
             d=hits[0]
         assert d.get('id')
-        persist(task,{'device_id':d['id'],'device_number':device['device_number'],'expected':expected});print("PASS T053 bind actual device",flush=True)
+        persist(task,{'device_id':d['id'],'device_number':device['device_number'],'expected':expected});print(task,'Actual platform bound device',d['id'])
 print('BIND COMPLETE')

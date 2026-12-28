@@ -47,21 +47,23 @@ type paginationConfig struct {
 	HasMorePath    string `json:"has_more_path,omitempty"`
 }
 type pollConfig struct {
-	Endpoint        string           `json:"endpoint"`
-	Auth            authConfig       `json:"auth"`
-	IntervalSeconds int              `json:"interval_seconds"`
-	TimeoutSeconds  int              `json:"timeout_seconds,omitempty"`
-	RecordsPath     string           `json:"records_path"`
-	DeviceIDPath    string           `json:"device_id_path,omitempty"`
-	StaticDeviceID  string           `json:"static_device_id,omitempty"`
-	NamePath        string           `json:"name_path,omitempty"`
-	Fields          []fieldConfig    `json:"fields"`
-	Pagination      paginationConfig `json:"pagination,omitempty"`
-	TimestampPath   string           `json:"timestamp_path,omitempty"`
-	TimestampMode   string           `json:"timestamp_mode,omitempty"`
-	SuccessPath     string           `json:"success_path,omitempty"`
-	SuccessValue    string           `json:"success_value,omitempty"`
-	Freshness       *freshnessConfig `json:"freshness,omitempty"`
+	ControlProfile      string           `json:"control_profile,omitempty"`
+	Endpoint            string           `json:"endpoint"`
+	Auth                authConfig       `json:"auth"`
+	IntervalSeconds     int              `json:"interval_seconds"`
+	TimeoutSeconds      int              `json:"timeout_seconds,omitempty"`
+	RecordsPath         string           `json:"records_path"`
+	DeviceIDPath        string           `json:"device_id_path,omitempty"`
+	StaticDeviceID      string           `json:"static_device_id,omitempty"`
+	NamePath            string           `json:"name_path,omitempty"`
+	Fields              []fieldConfig    `json:"fields"`
+	Pagination          paginationConfig `json:"pagination,omitempty"`
+	TimestampPath       string           `json:"timestamp_path,omitempty"`
+	TimestampMode       string           `json:"timestamp_mode,omitempty"`
+	SuccessPath         string           `json:"success_path,omitempty"`
+	SuccessValue        string           `json:"success_value,omitempty"`
+	SuccessValueInteger *int64           `json:"success_value_integer,omitempty"`
+	Freshness           *freshnessConfig `json:"freshness,omitempty"`
 }
 type sample struct {
 	ID         string
@@ -103,7 +105,7 @@ func parseConfig(voucher map[string]any) (pollConfig, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return c, errors.New("poll_config must contain one JSON object")
 	}
-	// Explicit null must not silently disable an opt-in gate.
+	// Explicit null must not silently disable either opt-in gate.
 	var rawConfig map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &rawConfig); err != nil {
 		return c, errors.New("invalid poll_config")
@@ -111,6 +113,9 @@ func parseConfig(voucher map[string]any) (pollConfig, error) {
 	for k := range rawConfig {
 		if strings.EqualFold(k, "freshness") && c.Freshness == nil {
 			return c, errors.New("freshness must be an object")
+		}
+		if strings.EqualFold(k, "success_value_integer") && c.SuccessValueInteger == nil {
+			return c, errors.New("success_value_integer must be an integer")
 		}
 	}
 	// Tenant credentials are separate password fields for UI use. Nested auth
@@ -189,8 +194,10 @@ func (c *pollConfig) validate() error {
 			return errors.New("invalid JSON pointer")
 		}
 	}
-	if (c.SuccessPath == "") != (c.SuccessValue == "") {
-		return errors.New("success_path and success_value must be provided together")
+	hasString := c.SuccessValue != ""
+	hasInteger := c.SuccessValueInteger != nil
+	if hasString && hasInteger || (c.SuccessPath == "") != !(hasString || hasInteger) {
+		return errors.New("success_path requires exactly one of success_value or success_value_integer")
 	}
 	if err := c.validateFreshness(); err != nil {
 		return err
@@ -228,7 +235,10 @@ func (c *pollConfig) validate() error {
 		p.Type = "none"
 	}
 	if p.Type == "none" {
-		return nil
+		return validateControl(*c)
+	}
+	if c.ControlProfile != "" {
+		return errors.New("control profiles cannot paginate")
 	}
 	if c.StaticDeviceID != "" {
 		return errors.New("pagination requires device_id_path")
@@ -388,7 +398,10 @@ func timestamp(record any, c pollConfig, observed time.Time) (time.Time, error) 
 	sec, frac := math.Modf(n)
 	return time.Unix(int64(sec), int64(frac*1e9)).UTC(), nil
 }
-func mapSample(record any, c pollConfig, observed, received time.Time) (sample, error) {
+func mapSample(record any, c pollConfig, observed time.Time) (sample, error) {
+	return mapSampleAt(record, c, observed, observed)
+}
+func mapSampleAt(record any, c pollConfig, observed, received time.Time) (sample, error) {
 	s := sample{ID: c.StaticDeviceID, Values: map[string]any{}}
 	if c.DeviceIDPath != "" {
 		v, ok := lookup(record, c.DeviceIDPath)
@@ -627,8 +640,16 @@ func poll(ctx context.Context, c pollConfig, client *http.Client, now time.Time)
 		}
 		if c.SuccessPath != "" {
 			raw, ok := lookup(doc, c.SuccessPath)
-			v, valid := raw.(string)
-			if !ok || !valid || v != c.SuccessValue {
+			matched := false
+			if ok && c.SuccessValueInteger != nil {
+				if num, valid := raw.(json.Number); valid {
+					n, err := num.Int64()
+					matched = err == nil && n == *c.SuccessValueInteger
+				}
+			} else if v, valid := raw.(string); ok && valid {
+				matched = v == c.SuccessValue
+			}
+			if !matched {
 				return nil, errors.New("application response reported unsuccessful status")
 			}
 		}
@@ -650,7 +671,7 @@ func poll(ctx context.Context, c pollConfig, client *http.Client, now time.Time)
 			return nil, errors.New("record count limit")
 		}
 		for _, record := range list {
-			s, err := mapSample(record, c, now, now.Add(time.Since(started)))
+			s, err := mapSampleAt(record, c, now, now.Add(time.Since(started)))
 			if err != nil {
 				return nil, err
 			}

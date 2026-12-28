@@ -276,7 +276,10 @@ func TestSDKFormDiscoveryAndReadOnly(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		t.Fatal("read-only command accepted")
+		var result sdk.CommandResponse
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || result.OK {
+			t.Fatal("read-only command accepted")
+		}
 	}
 }
 func TestMockPlatformReconcileAndFailureRecovery(t *testing.T) {

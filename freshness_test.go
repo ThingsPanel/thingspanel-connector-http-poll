@@ -104,7 +104,7 @@ func TestFreshnessStrictTimestampAndAge(t *testing.T) {
 				c.TimestampMode = tc.mode
 			}
 			c = validated(t, c)
-			s, e := mapSample(obj, c, start, received)
+			s, e := mapSampleAt(obj, c, start, received)
 			if e != nil || (s.Err == nil) != tc.good {
 				t.Fatalf("unexpected sample %+v err=%v", s, e)
 			}
@@ -114,7 +114,7 @@ func TestFreshnessStrictTimestampAndAge(t *testing.T) {
 			if !tc.good && len(s.Values) != 0 {
 				t.Fatal("stale values mapped")
 			}
-			missing, _ := mapSample(map[string]any{"power": json.Number("1")}, c, start, received)
+			missing, _ := mapSampleAt(map[string]any{"power": json.Number("1")}, c, start, received)
 			if missing.Err == nil || len(missing.Values) != 0 {
 				t.Fatal("missing freshness accepted")
 			}
@@ -131,7 +131,7 @@ func TestFreshnessNoGatePreservesLegacyTimestampAndGroup(t *testing.T) {
 	c.TimestampPath = "/ts"
 	c.TimestampMode = "unix_ms"
 	t0 := time.Now()
-	s, e := mapSample(map[string]any{"ts": "1700000000123", "power": json.Number("7")}, c, t0, t0)
+	s, e := mapSampleAt(map[string]any{"ts": "1700000000123", "power": json.Number("7")}, c, t0, t0)
 	if e != nil || s.Err != nil || s.Values["power"] != 7.0 || !s.FreshUntil.IsZero() {
 		t.Fatal("legacy timestamp behavior changed", s, e)
 	}
@@ -240,14 +240,14 @@ func TestFreshnessCozifyExactDraftVoucher(t *testing.T) {
 	}
 	now := time.Now()
 	baseline := map[string]any{"type": "HAN_METER_MESSAGE", "ts": json.Number(fmt.Sprint(now.UnixMilli())), "pi": []any{json.Number("350")}, "pe": []any{json.Number("0")}, "ic": json.Number("123.5"), "ec": json.Number("2.1"), "u": []any{json.Number("230"), json.Number("231"), json.Number("229")}, "i": []any{json.Number("1"), json.Number("2"), json.Number("3")}}
-	before, e := mapSample(baseline, c, now, now)
-	after, e2 := mapSample(baseline, d, now, now)
+	before, e := mapSampleAt(baseline, c, now, now)
+	after, e2 := mapSampleAt(baseline, d, now, now)
 	if e != nil || e2 != nil || before.Err != nil || after.Err != nil || !reflect.DeepEqual(before, after) || len(after.Values) != 10 {
 		t.Fatal("default compression changed complete sample", before, after, e, e2)
 	}
 	delete(baseline, "u")
-	before, e = mapSample(baseline, c, now, now)
-	after, e2 = mapSample(baseline, d, now, now)
+	before, e = mapSampleAt(baseline, c, now, now)
+	after, e2 = mapSampleAt(baseline, d, now, now)
 	if e != nil || e2 != nil || before.Err != nil || after.Err != nil || !reflect.DeepEqual(before, after) || len(after.Values) != 7 {
 		t.Fatal("default compression changed optional fields", before, after, e, e2)
 	}

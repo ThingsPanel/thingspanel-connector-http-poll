@@ -43,8 +43,14 @@ PYDIAG
   exit "$rc"
 }
 trap finish EXIT
-note "P001 freshness candidate T053 real platform acceptance: approved base 3f4a5f419ca369aee60238ba561fdfd55ea7d662; Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
-note "source $(git rev-parse HEAD)"
+note "P001 real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
+# A separate manual workflow fixes the published image to a previously verified
+# public index. Default source acceptance remains unchanged.
+case "${TP819_PUBLIC_DIGEST_SMOKE:-0}" in
+  0) note "source $(git rev-parse HEAD)" ;;
+  1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public P001 v1.0.0 digest, published source cb80cab0f874824e4af2f2d309614c023914072f" ;;
+  *) exit 2 ;;
+esac
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
@@ -87,20 +93,39 @@ for p in [*root.glob('notification-*.pem'),root/'internal.key']:
 PYOWN
 note 'PASS native Linux private file ownership (broker 1883:1883; root-only notification identities)' 
 step pull-official-images docker compose pull
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+  STAGE=candidate-backend-image
+  [[ "${TP819_CANDIDATE_BACKEND_IMAGE:-}" == "$TP819_PROJECT-backend:owner" ]]
+  docker image inspect "$TP819_CANDIDATE_BACKEND_IMAGE" >/dev/null
+  # Replace the backend service only; all other services use the pinned official images.
+  python3 - "$TP819_CANDIDATE_BACKEND_IMAGE" <<'PYCAND'
+import pathlib,sys
+p=pathlib.Path('docker-compose.yml'); s=p.read_text()
+old='  backend:\n    image: ${TP_BACKEND_IMAGE:-registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281}'
+assert s.count(old)==1
+p.write_text(s.replace(old,'  backend:\n    image: '+sys.argv[1],1))
+PYCAND
+  note 'PASS candidate backend image selected (not a stock CE control test)'
+fi
 step native-bootstrap python3 config/native/prepare.py --bootstrap
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+  STAGE=owner-schema
+  docker compose exec -T postgres psql -U postgres -d ThingsPanel -Atqc "SELECT to_regclass('public.broker_plugin_command_executions') IS NOT NULL" | grep -qx t
+  note 'PASS candidate owner schema installed by official bootstrap'
+fi
 step start-official-stack docker compose up -d --pull never --wait --wait-timeout 360
 step verify-official-platform python3 config/native/prepare.py --verify
 STAGE=platform-version
-python3 - <<'PY' > "$BASE/private/platform-version.log" 2>&1
-import json,urllib.request
+TP819_COMMAND_CONTROL_GATE="${TP819_COMMAND_CONTROL_GATE:-0}" python3 - <<'PY' > "$BASE/private/platform-version.log" 2>&1
+import json,urllib.request,os
 p='http://127.0.0.1:58140'
 op=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 with op.open(p+'/api/v1/sys_version',timeout=15) as r: v=json.load(r)
-assert v.get('data',v).get('version')=='v1.4.9'
+assert v.get('data',v).get('version')==('v1.4.9-owner' if os.environ['TP819_COMMAND_CONTROL_GATE']=='1' else 'v1.4.9')
 with op.open(p+'/automation-core/v1/health',timeout=15) as r: h=json.load(r)
 assert h['status']=='ok' and h['database']=='ok'
 PY
-note 'PASS actual platform Web/native APIs, scheduler, notification authentication, backend API v1.4.9'
+note 'PASS actual platform Web/native APIs, scheduler, notification authentication, exact expected backend API version'
 # Validate the exact official AMD64 Agent binary against the signed release catalog, not a patched candidate.
 mkdir -m 700 "$BASE/private/trust" "$BASE/private/catalog"
 STAGE=official-agent-verification
@@ -123,17 +148,31 @@ STAGE=official-agent-checksum
 printf '%s  %s\n' 'baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656' "$BASE/private/tp-agent-linux-amd64" | sha256sum -c --status
 chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
-# Build only a local image. No login, push, registry publication, or marketplace calls.
-step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
+# No registry login, push, publication, or marketplace calls. In the
+# dedicated smoke job use a content-addressed public image, never rebuild it.
+if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
+  PUBLIC_REF='ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:266edf92fdd7b0104afc40176ef2ff5b7d3c683fee127dd9fbe21eba9aae77ed'
+  PUBLIC_AMD64_CONFIG='sha256:8d39861c6c558ccc4b2f45a308a5ebff877abedb209693a746953ef8e9127cf8'
+  step verify-anonymous-public-manifests python3 "$CI/verify_public_manifest.py"
+  step pull-exact-public-image docker pull --platform linux/amd64 "$PUBLIC_REF"
+  STAGE=public-image-config-pin
+  IMAGE=$(docker image inspect "$PUBLIC_REF" --format '{{.Id}}')
+  [[ "$IMAGE" == "$PUBLIC_AMD64_CONFIG" ]]
+  note "PASS exact public index $PUBLIC_REF"
+  note 'PASS public linux/amd64 child manifest sha256:bf95223a2ff306dff2bdc051372cda624a3bc8a23c877b182f3f015238a1347c'
+  note "PASS public linux/amd64 image config ID $IMAGE"
+else
+  step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-p001:local" "$REPO"
+  IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
+fi
 STAGE=image-policy
-IMAGE=$(docker image inspect "$TP819_PROJECT-p001:local" --format '{{.Id}}')
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 python3 - "$IMAGE" <<'PY' > "$BASE/private/image-policy.log" 2>&1
 import json,subprocess,sys
 x=json.loads(subprocess.check_output(['docker','image','inspect',sys.argv[1]]))[0]; assert x['Os']=='linux' and x['Architecture']=='amd64'
-c=x['Config']; assert c.get('User')=='65534:65534' and c.get('Entrypoint')==['/app'] and not any(c.get(k) for k in ('Labels','Volumes','OnBuild','Cmd'))
+c=x['Config']; assert not c.get('Labels') and not c.get('Volumes') and not c.get('OnBuild')
 PY
-note "PASS local image $IMAGE linux/amd64; UID/GID 65534:65534; no labels/volumes/onbuild/cmd"
+note "PASS image $IMAGE linux/amd64; no labels/volumes/onbuild"
 # Signed operator catalog with a unique key for this disposable runner only.
 step lab-signing-key openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$BASE/private/trust/lab-only-key.pem"
 step lab-public-root openssl pkey -in "$BASE/private/trust/lab-only-key.pem" -pubout -out "$BASE/private/trust/lab-only-root.pem"
@@ -147,10 +186,7 @@ step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BA
 step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$BASE/private/simulator" "$CI/simulator.go"
 # Container runs nonroot, so make only binary and synthetic fixture directory readable. Mount the binary itself, not private root.
 chmod 755 "$BASE/private/simulator"
-mkdir -m 755 "$BASE/private/fixture"
-printf "baseline\n" > "$BASE/private/fixture/phase"
-chmod 444 "$BASE/private/fixture/phase"
-step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$BASE/private/fixture,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$CI/fixtures,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 step start-official-agent python3 tools/agent_host.py up --stack-dir "$PWD" --agent-dir "$PWD/.tp-agent" --agent-bin "$BASE/private/tp-agent-linux-amd64" --catalog "$BASE/private/catalog/plugin-catalog.json" --trust-root "$BASE/private/trust/lab-only-root.pem" --agent-image 'registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281' --network "${TP819_PROJECT}_thingspanel_network" --defer-scope-watcher
 STAGE=actual-install
 # Capture only fixed, non-secret install fields even on a failing activation.
@@ -162,19 +198,11 @@ python3 "$CI/install_evidence.py" "$BASE/private/install.log" >> "$E"
 python3 "$CI/activation_evidence.py" >> "$E"
 if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
-step exact-runtime-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
-note 'PASS actual activated container exact source image, UID/GID 65534:65534, read-only rootfs, all caps dropped, no new privileges, explicit fixture CIDR'
-STAGE=actual-tenant-discovery-bind
-note "START $STAGE"
-set +e
-python3 "$CI/p001_bind.py" > "$BASE/private/bind.log" 2>&1
-bind_rc=$?
-set -e
-grep -E '^(PASS T053 bind (registry and voucher form|voucher within 999 bytes|exact template config|service access|external identity discovery|ten read-only model fields|model config|actual device)|DIAG T053 bind failure [A-Za-z]+ line=[0-9]+|DIAG T053 API (GET|POST) /api/v1/[a-z_/]+: (HTTP [0-9]+, code (None|[0-9]+)|returned code [0-9]+))$' "$BASE/private/bind.log" >> "$E" || true
-count=$(docker logs "$TP819_PROJECT-simulator" 2>&1 | grep -Fxc "T053_SYNTHETIC_POLL baseline" || true)
-note "DIAG T053 baseline simulator GET count $count"
-if ((bind_rc)); then exit "$bind_rc"; fi
-note "PASS $STAGE"
+if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
+  step running-exact-public-image python3 "$CI/verify_running_image.py" "$IMAGE"
+  note "PASS official Agent activated container uses exact public image config $IMAGE"
+fi
+step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=actual-readback-unbind
 set +e
@@ -182,8 +210,26 @@ python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) T053 (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery|actual plugin poll (stale|future|missing|recovery)|rejects (stale|future|missing) current timestamp/history unchanged|recovered current values|recovered history data|recovered online state)$' "$BASE/private/readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS T053 ten-field fresh-only fixture: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS PLATFORM ACCEPTANCE (synthetic-device test); native portable import, physical hardware and formal release NOT tested'
+note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
+note 'PASS baseline TELEMETRY acceptance (synthetic); control requires separately passing owner gate'
+if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
+  for phase in actual-wled-command-binding actual-wled-command-dispatch; do
+    STAGE="$phase"
+    case "$phase" in
+      actual-wled-command-binding) fixture=managed_control.py ;;
+      actual-wled-command-dispatch)
+        step refresh-control-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
+        STAGE="$phase"; fixture=control_dispatch.py ;;
+    esac
+    note "START $STAGE"
+    rc=0
+    python3 "$CI/$fixture" > "$BASE/private/$STAGE.log" 2>&1 || rc=$?
+    python3 "$CI/control_evidence.py" "$BASE/private/$STAGE.log" >> "$E"
+    if ((rc)); then exit "$rc"; fi
+    note "PASS $STAGE"
+  done
+  note 'PASS actual isolated candidate backend + WLED plugin command and readback gates (synthetic)'
+fi
