@@ -1,1 +1,1 @@
-verified owner prerequisite; fail-closed controls, regression baseline CE telemetry remains available
+owner runtime claim/complete and AirGradient ONE candidate integration; stock CE telemetry regression only
