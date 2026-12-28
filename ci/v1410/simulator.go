@@ -87,6 +87,48 @@ func main() {
 	ag.HandleFunc("GET /fixture-state", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]int32{"display": display.Load(), "led": led.Load(), "writes": agWrites.Load()})
 	})
+	if os.Getenv("SMARTTHINGS_SYNTHETIC_TLS") == "1" {
+		var stOn atomic.Bool
+		var stWrites atomic.Int32
+		st := http.NewServeMux()
+		const prefix = "/v1/devices/12345678-1234-1234-1234-123456789abc"
+		st.HandleFunc("GET "+prefix+"/status", func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer synthetic-lab-only-token" {
+				http.Error(w, "fixture auth", 401)
+				return
+			}
+			v := "off"
+			if stOn.Load() {
+				v = "on"
+			}
+			json.NewEncoder(w).Encode(map[string]any{"components": map[string]any{"main": map[string]any{"switch": map[string]any{"switch": map[string]string{"value": v}}}}})
+		})
+		st.HandleFunc("POST "+prefix+"/commands", func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer synthetic-lab-only-token" {
+				http.Error(w, "fixture auth", 401)
+				return
+			}
+			var p struct {
+				Commands []map[string]string `json:"commands"`
+			}
+			if json.NewDecoder(r.Body).Decode(&p) != nil || len(p.Commands) != 1 {
+				http.Error(w, "fixture request", 400)
+				return
+			}
+			c := p.Commands[0]
+			if len(c) != 3 || c["component"] != "main" || c["capability"] != "switch" || (c["command"] != "on" && c["command"] != "off") {
+				http.Error(w, "fixture command", 400)
+				return
+			}
+			stOn.Store(c["command"] == "on")
+			stWrites.Add(1)
+			json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{{"status": "ACCEPTED"}}})
+		})
+		http.HandleFunc("GET /smartthings-fixture-state", func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(map[string]any{"on": stOn.Load(), "writes": stWrites.Load()})
+		})
+		go func() { log.Fatal(http.ListenAndServeTLS(":443", "/tls/fixture.crt", "/tls/fixture.key", st)) }()
+	}
 	go func() { log.Fatal(http.ListenAndServe(":80", ag)) }()
 	log.Fatal(http.ListenAndServe(":8080", nil))
 }
