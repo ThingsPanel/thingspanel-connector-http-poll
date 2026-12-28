@@ -5,15 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"reflect"
 	"testing"
 	"time"
 )
 
-func TestReuse081084ExactHarnessMapping(t *testing.T) {
-	raw, e := os.ReadFile("ci/reuse081084/profiles.json")
+func TestReuse078ExactHarnessMapping(t *testing.T) {
+	raw, e := os.ReadFile("ci/reuse078/profiles.json")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -29,39 +28,13 @@ func TestReuse081084ExactHarnessMapping(t *testing.T) {
 	if e = json.Unmarshal(raw, &d); e != nil {
 		t.Fatal(e)
 	}
-	if len(d.Profiles) != 3 {
+	if len(d.Profiles) != 2 {
 		t.Fatal("profile count")
 	}
 	for _, p := range d.Profiles {
 		t.Run(p.Profile, func(t *testing.T) {
-			u, e := url.Parse(p.Config["endpoint"].(string))
-			if e != nil {
-				t.Fatal(e)
-			}
-			path := u.Path
 			mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != "GET" || r.URL.RawQuery != "" || r.URL.Path != path {
-					w.WriteHeader(403)
-					return
-				}
-				switch p.Profile {
-				case "P081_CHARGING":
-					u, p, ok := r.BasicAuth()
-					if !ok || u != "synthetic" || p != "synthetic-only" {
-						w.WriteHeader(403)
-						return
-					}
-				case "P081_TRANSACTION":
-					if r.Header.Get("Authorization") != "Bearer synthetic-only" {
-						w.WriteHeader(403)
-						return
-					}
-				case "P084_TRYDAN":
-					if r.Header.Get("Authorization") != "" {
-						w.WriteHeader(403)
-						return
-					}
-				default:
+				if r.Method != "GET" || r.URL.RawQuery != "" || r.URL.Path != "/rpc/charger_info.get" || r.Header.Get("Authorization") != "" {
 					w.WriteHeader(403)
 					return
 				}
@@ -69,7 +42,7 @@ func TestReuse081084ExactHarnessMapping(t *testing.T) {
 				json.NewEncoder(w).Encode(p.Fixture)
 			}))
 			defer mock.Close()
-			p.Config["endpoint"] = mock.URL + path
+			p.Config["endpoint"] = mock.URL + "/rpc/charger_info.get"
 			voucher := map[string]any{"poll_config": p.Config}
 			v, _ := json.Marshal(voucher)
 			if len(v) > 999 {

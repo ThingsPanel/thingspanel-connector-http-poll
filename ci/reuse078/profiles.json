@@ -1,0 +1,194 @@
+{
+  "profiles": [
+    {
+      "profile": "P078_1P7K",
+      "poll_config": {
+        "endpoint": "http://172.31.219.240:8080/rpc/charger_info.get",
+        "static_device_id": "SYNTH-P078-1P7K",
+        "interval_seconds": 15,
+        "fields": [
+          {
+            "key": "power",
+            "path": "/instant_power",
+            "unit": "W"
+          },
+          {
+            "key": "session_energy",
+            "path": "/session_energy",
+            "unit": "Wh"
+          },
+          {
+            "key": "charge_time",
+            "path": "/charging_time",
+            "unit": "s"
+          },
+          {
+            "key": "state",
+            "path": "/charger_state"
+          },
+          {
+            "key": "temperature",
+            "path": "/temperature"
+          }
+        ]
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "session_energy",
+            "data_name": "session_energy",
+            "unit": "Wh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "charge_time",
+            "data_name": "charge_time",
+            "unit": "s",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "state",
+            "data_name": "state",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "temperature",
+            "data_name": "temperature",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected_remote": "SYNTH-P078-1P7K",
+      "expected": {
+        "power": 2300,
+        "session_energy": 1234,
+        "charge_time": 600,
+        "state": "C",
+        "temperature": 38.5
+      },
+      "fixture": {
+        "instant_power": 2300,
+        "session_energy": 1234,
+        "charging_time": 600,
+        "charger_state": "C",
+        "temperature": 38.5
+      }
+    },
+    {
+      "profile": "P078_3P22K",
+      "poll_config": {
+        "endpoint": "http://172.31.219.240:8081/rpc/charger_info.get",
+        "static_device_id": "SYNTH-P078-3P22K",
+        "interval_seconds": 15,
+        "fields": [
+          {
+            "key": "power",
+            "path": "/instant_power",
+            "unit": "W"
+          },
+          {
+            "key": "session_energy",
+            "path": "/session_energy",
+            "unit": "Wh"
+          },
+          {
+            "key": "charge_time",
+            "path": "/charging_time",
+            "unit": "s"
+          },
+          {
+            "key": "state",
+            "path": "/charger_state"
+          },
+          {
+            "key": "temperature",
+            "path": "/temperature"
+          }
+        ]
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "session_energy",
+            "data_name": "session_energy",
+            "unit": "Wh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "charge_time",
+            "data_name": "charge_time",
+            "unit": "s",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "state",
+            "data_name": "state",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "temperature",
+            "data_name": "temperature",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected_remote": "SYNTH-P078-3P22K",
+      "expected": {
+        "power": 6900,
+        "session_energy": 1234,
+        "charge_time": 600,
+        "state": "C",
+        "temperature": 38.5
+      },
+      "fixture": {
+        "instant_power": 6900,
+        "session_energy": 1234,
+        "charging_time": 600,
+        "charger_state": "C",
+        "temperature": 38.5
+      }
+    }
+  ]
+}

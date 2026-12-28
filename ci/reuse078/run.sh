@@ -7,7 +7,7 @@ umask 077
 [[ "$TP819_PROJECT" =~ ^tp819-ci-[0-9]+-[0-9]+$ ]]
 [[ "$TP819_LAB_DIR" == "$RUNNER_TEMP/$TP819_PROJECT/stack" && "$TP819_EVIDENCE" == "$RUNNER_TEMP/$TP819_PROJECT/evidence" ]]
 REPO=$(pwd -P)
-CI="$REPO/ci/reuse081084"
+CI="$REPO/ci/reuse078"
 BASELINE="$REPO/ci/v1410"
 BASE=$(dirname "$TP819_LAB_DIR")
 mkdir -m 700 -p "$TP819_LAB_DIR" "$TP819_EVIDENCE" "$BASE/private"
@@ -44,7 +44,7 @@ PYDIAG
   exit "$rc"
 }
 trap finish EXIT
-note "P081/P084 P001-reuse real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
+note "P078 P001-reuse real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only"
 note "source $(git rev-parse HEAD)"
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
@@ -125,9 +125,9 @@ printf '%s  %s\n' 'baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473
 chmod 700 "$BASE/private/tp-agent-linux-amd64"
 note 'PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)'
 # Build only a local image. No login, push, registry publication, or marketplace calls.
-step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-reuse081084:local" "$REPO"
+step build-local-image docker build --platform linux/amd64 -t "$TP819_PROJECT-reuse078:local" "$REPO"
 STAGE=image-policy
-IMAGE=$(docker image inspect "$TP819_PROJECT-reuse081084:local" --format '{{.Id}}')
+IMAGE=$(docker image inspect "$TP819_PROJECT-reuse078:local" --format '{{.Id}}')
 [[ "$IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
 python3 - "$IMAGE" <<'PY' > "$BASE/private/image-policy.log" 2>&1
 import json,subprocess,sys
@@ -144,7 +144,7 @@ p=json.load(open(sys.argv[1])); p['image_id']=sys.argv[3]; json.dump(p,open(sys.
 PY
 step lab-sign-catalog python3 tools/plugin_catalog.py publish --key "$BASE/private/trust/lab-only-key.pem" --out "$BASE/private/catalog" --version "$TP819_PROJECT" --plugin-file "$BASE/private/catalog-entry.json"
 step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BASE/private/trust/lab-only-root.pem" --catalog "$BASE/private/catalog/plugin-catalog.json"
-# Simulator has no exposed port; P081/P084 use P001 egress allowlist is this one /32 fixture.
+# Simulator has no exposed port; P078 use P001 egress allowlist is this one /32 fixture.
 step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$BASE/private/simulator" "$CI/simulator.go"
 # Container runs nonroot, so make only binary and synthetic fixture directory readable. Mount the binary itself, not private root.
 chmod 755 "$BASE/private/simulator"
@@ -166,7 +166,7 @@ python3 "$CI/bind.py" > "$BASE/private/bind.log" 2>&1
 bind_rc=$?
 set -e
 # Fixed task/phase/error categories only; never print raw API responses or credentials.
-grep -E '^BIND_GATE (START|PASS|FAIL|CODE) (LAB|P081_CHARGING|P081_TRANSACTION|P084_TRYDAN) (lab-init|plugin-registry|voucher-form|access-create|device-discovery|discovery-identity|model-create|model-fields|device-config|device-bind)( (AssertionError|RuntimeError|KeyError|ValueError|TimeoutError|URLError|TypeError|StopIteration|OSError|HTTPError|OtherError|(none|[0-9]{3}) [0-9]{1,9}))?$' "$BASE/private/bind.log" >> "$E" || true
+grep -E '^BIND_GATE (START|PASS|FAIL|CODE) (LAB|P078_1P7K|P078_3P22K) (lab-init|plugin-registry|voucher-form|access-create|device-discovery|discovery-identity|model-create|model-fields|device-config|device-bind)( (AssertionError|RuntimeError|KeyError|ValueError|TimeoutError|URLError|TypeError|StopIteration|OSError|HTTPError|OtherError|(none|[0-9]{3}) [0-9]{1,9}))?$' "$BASE/private/bind.log" >> "$E" || true
 if ((bind_rc)); then exit "$bind_rc"; fi
 note 'PASS actual-tenant-discovery-bind'
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
@@ -176,8 +176,8 @@ python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) (P081_CHARGING|P081_TRANSACTION|P084_TRYDAN) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) (P078_1P7K|P078_3P22K) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS P081 and P084 core read-only fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
+note 'PASS P078 core read-only fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
 note 'PASS PLATFORM ACCEPTANCE (synthetic-device core profiles only); physical hardware, all excluded extended and control functions and formal release NOT tested'

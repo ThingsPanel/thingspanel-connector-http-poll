@@ -5,8 +5,8 @@ sys.path.insert(0,os.path.join(os.path.dirname(__file__),"../v1410"))
 from lab_api import *
 from math import isclose
 admin, tenant=init()
-state=read_private('reuse081084-bound-ids.json')
-assert set(state)=={'P081_CHARGING','P081_TRANSACTION','P084_TRYDAN'}
+state=read_private('reuse078-bound-ids.json')
+assert set(state)=={'P078_1P7K','P078_3P22K'}
 
 def equal_number(v,w):
     if isinstance(w,bool): return type(v) is bool and v==w
