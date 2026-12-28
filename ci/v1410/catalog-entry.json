@@ -13,8 +13,7 @@
     "HTTP_POLL_ALLOWED_CIDRS=172.31.219.240/32",
     "CONNECTOR_INSTANCE_ID=http-poll-lab-1",
     "TP_MQTT_BROKER=tcp://mosquitto:1883",
-    "HTTP_POLL_MANAGED_CONTROL_TEST=true",
-    "HTTP_POLL_COMMAND_JOURNAL=/var/lib/http-poll/command-journal.json"
+    "HTTP_POLL_MANAGED_CONTROL_TEST=true"
   ],
   "health": {
     "port": 9001,
