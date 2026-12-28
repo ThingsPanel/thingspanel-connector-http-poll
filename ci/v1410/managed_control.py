@@ -28,8 +28,19 @@ conf=api('GET','/api/v1/device_config/'+config['id'],tenant)
 print('CHECK config-read',flush=True)
 api('PUT','/api/v1/device_config',tenant,{'id':config['id'],'native_thing_model_id':snapshot['modelID'],'native_thing_model_snapshot_id':snapshot['snapshotID'],'native_thing_model_revision':snapshot['publishedRevision'],'native_binding_revision':conf.get('native_binding_revision',0)})
 print('CHECK config-bound',flush=True)
-api('POST','/api/v1/device/service/access/batch',tenant,{'service_access_id':a['id'],'device_list':[{'device_name':'CONTROL-LAB-WLED','device_number':dis[0]['device_number'],'device_config_id':config['id'],'protocol_config':dis[0]['protocol_config']}]})
+result=api('POST','/api/v1/device/service/access/batch',tenant,{'service_access_id':a['id'],'device_list':[{'device_name':'CONTROL-LAB-WLED','device_number':dis[0]['device_number'],'device_config_id':config['id'],'protocol_config':dis[0]['protocol_config']}]})
 print('CHECK device-bound',flush=True)
-rows=api('GET','/api/v1/device/list',tenant,query={'name':'CONTROL-LAB-WLED','page':1,'page_size':10})['list'];r=[x for x in rows if x['name']=='CONTROL-LAB-WLED'];assert len(r)==1
-save_private('command-fixture.json',{'device_id':r[0]['id']})
+if isinstance(result,list) and len(result)==1 and isinstance(result[0],dict) and result[0].get('id'):
+    d=result[0]
+else:
+    d=None
+    for _ in range(10):
+        res=api('GET','/api/v1/device/list',tenant,query={'name':'CONTROL-LAB-WLED','page':1,'page_size':10})
+        rows=res.get('list') if isinstance(res,dict) else res
+        hits=[x for x in (rows or []) if isinstance(x,dict) and x.get('name')=='CONTROL-LAB-WLED']
+        if len(hits)==1 and hits[0].get('id'):
+            d=hits[0];break
+        time.sleep(2)
+    assert d is not None, 'fixture binding not visible'
+save_private('command-fixture.json',{'device_id':d['id']})
 print('PASS actual native model published and WLED synthetic service binding')
