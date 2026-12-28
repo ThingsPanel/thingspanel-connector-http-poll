@@ -175,7 +175,7 @@ python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) T039 (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery|rejected (stale|error|missing) status current/history|fresh recovery (current values|history data)|actual plugin poll (stale|error|missing|recovery))$' "$BASE/private/readback.log" >> "$E" || true
+grep -E '^(PASS|FAIL_GATE) T039 (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery|rejected (stale|error|missing) status current/history|fresh recovery (current values|history data)|actual plugin poll (stale|error|missing|recovery)|fixture visibility (stale|error|missing|recovery))$' "$BASE/private/readback.log" >> "$E" || true
 grep -E '^GATE_HTTP T039 fixture-visible (stale|error|missing|recovery)$|^DIAG T039 recovery online=[01None]+ device_status=[01None]+ marker=[-0-9.None]+$' "$BASE/private/readback.log" >> "$E" || true
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'

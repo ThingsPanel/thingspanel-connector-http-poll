@@ -61,13 +61,25 @@ ledger=json.loads(subprocess.check_output(["docker","exec","tp-agent-"+project,"
 cid=ledger["instances"]["http-poll"]["container_id"]
 assert re.fullmatch("[0-9a-f]{64}",cid)
 def verify_fixture(name,want):
-    seen=subprocess.check_output(["docker","exec",cid,"wget","-qO-","-T","5","http://172.31.219.240:8080/data.json"],timeout=20)
-    assert json.loads(seen)==want, "activated plugin container cannot see changed test fixture"
+    try:
+        seen=subprocess.check_output(["docker","exec",cid,"wget","-qO-","-T","5","http://172.31.219.240:8080/data.json"],timeout=20)
+        assert json.loads(seen)==want
+    except (subprocess.SubprocessError,ValueError,AssertionError):
+        print("FAIL_GATE T039 fixture visibility "+name,flush=True)
+        raise
     print("GATE_HTTP T039 fixture-visible "+name,flush=True)
 def real_poll_marker(marker):
     log=subprocess.run(["docker","logs",project+"-simulator"],capture_output=True,text=True,timeout=15,check=True)
     return re.search(r"T039_SYNTHETIC_POLL status=[^ ]+ marker="+str(marker)+r"(?:\s|$)",log.stdout+"\n"+log.stderr) is not None
 fixture=Path(__file__).resolve().parent/'fixtures'/'T039'
+def replace_synthetic_sample(sample):
+    # run.sh intentionally uses umask 077, but this exact public synthetic
+    # fixture is read by the UID 65534 simulator. Do not relax private files.
+    temp=fixture.with_suffix(".tmp")
+    temp.write_text(json.dumps(sample))
+    temp.chmod(0o644)
+    temp.replace(fixture)
+    assert (fixture.stat().st_mode & 0o777)==0o644
 original=json.loads(fixture.read_text())
 info=state['T039']
 old=info['expected'].copy()
@@ -77,7 +89,7 @@ for name,status in [('stale',2),('error',3),('missing',None)]:
     invalid['w']=marker
     if status is None: invalid.pop('hm')
     else: invalid['hm']=status
-    temp=fixture.with_suffix('.tmp');temp.write_text(json.dumps(invalid));temp.replace(fixture)
+    replace_synthetic_sample(invalid)
     verify_fixture(name,invalid)
     wait_for("T039 actual plugin poll "+name,lambda:real_poll_marker(marker),120)
     time.sleep(5)
@@ -87,7 +99,7 @@ for name,status in [('stale',2),('error',3),('missing',None)]:
     assert isinstance(rows,list) and not any(equal_number(x.get('value'),marker) for x in rows), 'invalid numeric status entered history'
     print('PASS T039 rejected '+name+' status current/history',flush=True)
 recovery=dict(original);recovery['w']=-654
-temp=fixture.with_suffix('.tmp');temp.write_text(json.dumps(recovery));temp.replace(fixture)
+replace_synthetic_sample(recovery)
 verify_fixture("recovery",recovery)
 wait_for("T039 actual plugin poll recovery",lambda:real_poll_marker(-654),120)
 info["expected"]={**old,"active_power":-654}
