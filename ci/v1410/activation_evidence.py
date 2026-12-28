@@ -13,7 +13,12 @@ try:
     print('Agent activation ledger',fields)
     summary=json.loads(cmd('docker','inspect','--format','{{json .State}}',cid))
     observed=cmd('docker','inspect','--format','{{.Id}}',cid).strip()
-    print('Docker same ID',observed==cid,'running',summary.get('Running'),'started_at',summary.get('StartedAt'))
+    print('Docker same ID',observed==cid,'running',summary.get('Running'),'started_at',summary.get('StartedAt'),'exit_code',summary.get('ExitCode'))
+    hc=json.loads(cmd('docker','inspect','--format','{{json .HostConfig}}',cid))
+    print('Docker root filesystem read-only',bool(hc.get('ReadonlyRootfs')),'tmpfs path count',len(hc.get('Tmpfs') or {}),'mount count',len(hc.get('Mounts') or []))
+    logs=subprocess.run(['docker','logs','--tail','100',cid],capture_output=True,text=True,timeout=10)
+    for label,pattern in [('journal-unavailable','command journal unavailable'),('missing-managed-CIDR','HTTP_POLL_ALLOWED_CIDRS is required'),('missing-runtime-identity','CONNECTOR_SERVICE_IDENTIFIER and CONNECTOR_INSTANCE_ID are required'),('permission-denied','permission denied'),('read-only-filesystem','read-only file system')]:
+        if pattern in logs.stdout+logs.stderr: print('DIAG connector',label)
     if summary.get('Running') and observed==cid:
         health=json.loads(cmd('docker','exec',cid,'wget','-qO-','http://127.0.0.1:9001/health'))
         print('P001 direct container health',health.get('status')=='ok' and health.get('serviceIdentifier')=='http-poll')
