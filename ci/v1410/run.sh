@@ -178,24 +178,11 @@ if ((install_rc)); then exit "$install_rc"; fi
 note 'PASS official API install state enabled; not merely a health probe'
 step exact-runtime-policy python3 "$CI/verify_running_policy.py" "$IMAGE"
 note 'PASS actual activated container exact source image, UID/GID 65534:65534, read-only rootfs, all caps dropped, no new privileges, explicit fixture CIDR'
-step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
-step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
-STAGE=native-model-onboard
+STAGE=stock-ce-native-roundtrip
 set +e
-python3 "$CI/native_t001.py" > "$BASE/private/native-t001.log" 2>&1
+python3 "$CI/native_ce_t001.py" > "$BASE/private/ce-native.log" 2>&1
 native_rc=$?
 set -e
-grep -E '^NATIVE (START|PASS|FAIL|RESULT) (model-list|model-create|model-publish|published-snapshot-detail|native-access-list|service-onboard-native-model|native-access-detail|native-access-validation-response|runtime-device-snapshot|evidence-snapshot-not-market-package|validation-(ready|valid|supported|runtimeReady))( (true|false|[A-Za-z]+Error|HTTP [0-9]{3} code ([0-9]{1,9}|None)))?$' "$BASE/private/native-t001.log" >> "$E" || true
+grep -E '^CE (START|PASS|FAIL|RESULT|BLOCKER) (model-create|model-publish|snapshot-read|device-config-create|device-config-native-bind|private-mock-market-preflight|official-tenant-publisher-to-mock|portable-poll-config|p001-plugin-dependency|official-import-second-tenant|imported-native-snapshot-read|target-authorized-manual-service-mapping|target-current|target-history|target-online|target-unbind|portable-service-config-or-dependency-not-exported)( (true|false|[A-Za-z]+Error)( [0-9:]+)?)?$' "$BASE/private/ce-native.log" >> "$E" || true
 if ((native_rc)); then exit "$native_rc"; fi
-note 'PASS native snapshot actual service binding; no portable market export or import claimed'
-STAGE=actual-readback-unbind
-set +e
-python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
-readback_rc=$?
-set -e
-# Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
-if ((readback_rc)); then exit "$readback_rc"; fi
-note 'PASS actual-readback-unbind'
-note 'PASS T001 native-onboarded fixture profile: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS native model and device data-flow synthetic gate; portable market export/import, physical hardware and formal release NOT tested'
+note 'PASS STOCK CE NATIVE ROUNDTRIP SYNTHETIC only; no formal market submission, real hardware, or production changes'
