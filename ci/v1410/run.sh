@@ -8,6 +8,11 @@ umask 077
 [[ "$TP819_LAB_DIR" == "$RUNNER_TEMP/$TP819_PROJECT/stack" && "$TP819_EVIDENCE" == "$RUNNER_TEMP/$TP819_PROJECT/evidence" ]]
 REPO=$(pwd -P)
 CI="$REPO/ci/v1410"
+GUARDS="${TP819_SOURCE_GUARDS_GATE:-0}"
+[[ "$GUARDS" == 0 || "$GUARDS" == 1 ]]
+if [[ "$GUARDS" == 1 ]]; then
+  [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 0 && "${TP819_COMMAND_CONTROL_GATE:-0}" == 0 ]]
+fi
 BASE=$(dirname "$TP819_LAB_DIR")
 mkdir -m 700 -p "$TP819_LAB_DIR" "$TP819_EVIDENCE" "$BASE/private"
 # Only fixed stage statements and validated identifiers reach the uploaded artifact.
@@ -51,6 +56,10 @@ case "${TP819_PUBLIC_DIGEST_SMOKE:-0}" in
   1) note "harness source $(git rev-parse HEAD)"; note "image mode: exact public P001 v1.0.0 digest, published source cb80cab0f874824e4af2f2d309614c023914072f" ;;
   *) exit 2 ;;
 esac
+if [[ "$GUARDS" == 1 ]]; then
+  note 'source guard acceptance T053 + T039, no control/backend override'
+  step owner-regression-tests go test -count=1 ./...
+fi
 note "installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)"
 # codeload gzip bytes can differ across regions; verify the actual immutable Git
 # object and release tag, then archive just the verified tree.
@@ -176,17 +185,31 @@ note "PASS image $IMAGE linux/amd64; no labels/volumes/onbuild"
 # Signed operator catalog with a unique key for this disposable runner only.
 step lab-signing-key openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$BASE/private/trust/lab-only-key.pem"
 step lab-public-root openssl pkey -in "$BASE/private/trust/lab-only-key.pem" -pubout -out "$BASE/private/trust/lab-only-root.pem"
-python3 - "$CI/catalog-entry.json" "$BASE/private/catalog-entry.json" "$IMAGE" <<'PY'
+python3 - "$CI/catalog-entry.json" "$BASE/private/catalog-entry.json" "$IMAGE" "$GUARDS" <<'PY'
 import json,sys
-p=json.load(open(sys.argv[1])); p['image_id']=sys.argv[3]; json.dump(p,open(sys.argv[2],'w'))
+p=json.load(open(sys.argv[1])); p['image_id']=sys.argv[3]
+if sys.argv[4]=='1':
+    p['env']=[v for v in p['env'] if not v.startswith('HTTP_POLL_MANAGED_CONTROL_TEST=')]
+    assert 'HTTP_POLL_ALLOWED_CIDRS=172.31.219.240/32' in p['env']
+json.dump(p,open(sys.argv[2],'w'))
 PY
 step lab-sign-catalog python3 tools/plugin_catalog.py publish --key "$BASE/private/trust/lab-only-key.pem" --out "$BASE/private/catalog" --version "$TP819_PROJECT" --plugin-file "$BASE/private/catalog-entry.json"
 step lab-verify-catalog python3 tools/plugin_catalog.py verify --trust-root "$BASE/private/trust/lab-only-root.pem" --catalog "$BASE/private/catalog/plugin-catalog.json"
 # Simulator has no exposed port; P001's egress allowlist is this one /32 fixture.
-step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$BASE/private/simulator" "$CI/simulator.go"
+SIM="$CI/simulator.go"
+FIXTURE="$CI/fixtures"
+if [[ "$GUARDS" == 1 ]]; then
+  SIM="$CI/source_guards/simulator.go"
+  FIXTURE="$BASE/private/fixture"
+  mkdir -m 755 "$FIXTURE"
+  printf 'baseline\n' > "$FIXTURE/phase"
+  cp "$CI/source_guards/T039-baseline.json" "$FIXTURE/T039"
+  chmod 444 "$FIXTURE/phase" "$FIXTURE/T039"
+fi
+step build-simulator env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$BASE/private/simulator" "$SIM"
 # Container runs nonroot, so make only binary and synthetic fixture directory readable. Mount the binary itself, not private root.
 chmod 755 "$BASE/private/simulator"
-step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$CI/fixtures,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+step start-simulator docker run -d --name "$TP819_PROJECT-simulator" --network "${TP819_PROJECT}_thingspanel_network" --ip 172.31.219.240 --user 65534:65534 --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$BASE/private/simulator,target=/app,readonly" --mount "type=bind,source=$FIXTURE,target=/fixtures,readonly" --entrypoint /app alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 step start-official-agent python3 tools/agent_host.py up --stack-dir "$PWD" --agent-dir "$PWD/.tp-agent" --agent-bin "$BASE/private/tp-agent-linux-amd64" --catalog "$BASE/private/catalog/plugin-catalog.json" --trust-root "$BASE/private/trust/lab-only-root.pem" --agent-image 'registry.cn-hangzhou.aliyuncs.com/thingspanel/thingspanel-go@sha256:eb1409e8804845420f634a74c314ffc6debd580e52c19d4e6ce8cb8d8e7b0281' --network "${TP819_PROJECT}_thingspanel_network" --defer-scope-watcher
 STAGE=actual-install
 # Capture only fixed, non-secret install fields even on a failing activation.
@@ -202,19 +225,60 @@ if [[ "${TP819_PUBLIC_DIGEST_SMOKE:-0}" == 1 ]]; then
   step running-exact-public-image python3 "$CI/verify_running_image.py" "$IMAGE"
   note "PASS official Agent activated container uses exact public image config $IMAGE"
 fi
-step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
+if [[ "$GUARDS" == 1 ]]; then
+  step running-exact-source-image python3 "$CI/verify_running_image.py" "$IMAGE"
+  STAGE=source-guard-runtime-policy
+  python3 - "$IMAGE" <<'PYGUARD' > "$BASE/private/source-guard-runtime-policy.log" 2>&1
+import json,os,subprocess,sys
+def run(*args):
+    return subprocess.check_output(args,stderr=subprocess.DEVNULL,text=True,timeout=30)
+ledger=json.loads(run('docker','exec','tp-agent-'+os.environ['TP819_PROJECT'],'cat','/run/agent/state/state.json.activation'))
+cid=ledger['instances']['http-poll']['container_id']
+x=json.loads(run('docker','inspect','--format','{{json .}}',cid))
+assert x['Image']==sys.argv[1] and x['State']['Running']
+env=dict(v.split('=',1) for v in x['Config']['Env'])
+assert env.get('HTTP_POLL_ALLOWED_CIDRS')=='172.31.219.240/32'
+assert env.get('HTTP_POLL_MANAGED_CONTROL_TEST','').lower() not in ('1','true')
+PYGUARD
+  note "PASS exact activated candidate image config $IMAGE; explicit fixture CIDR; managed control disabled"
+  STAGE=actual-tenant-discovery-bind
+  note "START $STAGE"
+  rc=0
+  PYTHONPATH="$CI" python3 "$CI/source_guards/bind.py" > "$BASE/private/bind.log" 2>&1 || rc=$?
+  grep -E '^PASS (source-guards registry and voucher form|T0(39|53) bind (voucher within 999 bytes|exact template config|service access|external identity discovery|read-only model fields|model config|actual device))$' "$BASE/private/bind.log" >> "$E" || true
+  if ((rc)); then exit "$rc"; fi
+  note "PASS $STAGE"
+else
+  step actual-tenant-discovery-bind python3 "$CI/p001_bind.py"
+fi
 step refresh-broker-scope python3 tools/scope_sync.py once --stack-dir "$PWD"
 STAGE=actual-readback-unbind
 set +e
-python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
+if [[ "$GUARDS" == 1 ]]; then
+  PYTHONPATH="$CI" python3 "$CI/source_guards/readback.py" > "$BASE/private/readback.log" 2>&1
+else
+  python3 "$CI/readback.py" > "$BASE/private/readback.log" 2>&1
+fi
 readback_rc=$?
 set -e
 # Accept only the exact, fixed test-gate lines; no raw API payloads or tracebacks.
-grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
+if [[ "$GUARDS" == 1 ]]; then
+  grep -E '^(PASS|FAIL_GATE) (T039|T053) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery|actual plugin poll (stale|future|missing|status|error|wrong-string|wrong-bool|wrong-fraction|null|recovery)|rejects (stale|future|missing|status|error|wrong-string|wrong-bool|wrong-fraction|null) current timestamp/history unchanged|recovered current values|recovered history data|recovered online state)$' "$BASE/private/readback.log" >> "$E" || true
+else
+  grep -E '^(PASS|FAIL_GATE) (T001|T007) (bound device discovery|exact current values through tenant API|exact history data through tenant API|online through tenant API|unbound device discovery)$' "$BASE/private/readback.log" >> "$E" || true
+fi
 if ((readback_rc)); then exit "$readback_rc"; fi
 note 'PASS actual-readback-unbind'
-note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
-note 'PASS baseline TELEMETRY acceptance (synthetic); control requires separately passing owner gate'
+if [[ "$GUARDS" == 1 ]]; then
+  note 'PASS source guards T039 and T053: exact current/history, rejection, recovery, online, unbind; synthetic only'
+else
+  note 'PASS both fixture profiles: real tenant discovery and device binding, current & history data, online status, unbind verified'
+fi
+if [[ "$GUARDS" == 1 ]]; then
+  note 'PASS source-guard TELEMETRY acceptance (synthetic); control not exercised'
+else
+  note 'PASS baseline TELEMETRY acceptance (synthetic); control requires separately passing owner gate'
+fi
 if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
   for phase in actual-wled-command-binding actual-wled-command-dispatch; do
     STAGE="$phase"
