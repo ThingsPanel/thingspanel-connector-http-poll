@@ -1,1 +1,1 @@
-Candidate platform installed; use MQTT/B service configuration and bounded fixture diagnostics.
+Native model create/publish/snapshot/config and service device batch accepted; fix list response shape, continue command dispatch.
