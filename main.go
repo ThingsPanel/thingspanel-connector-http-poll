@@ -26,6 +26,12 @@ func main() {
 	}
 	h := newHandler(info)
 	h.allowedCIDRs = allowed
+	localTrust, err := loadLocalTLS(os.Getenv("HTTP_POLL_LOCAL_TLS_ENDPOINT"), os.Getenv("HTTP_POLL_LOCAL_TLS_CERT_B64"), allowed)
+	if err != nil {
+		slog.Error("invalid operator TLS configuration", "error", err)
+		os.Exit(1)
+	}
+	h.localTrust = localTrust
 	// SDK HTTP candidate is intentionally gated off in managed environments.
 	h.enableControl = info.BackendURL == "" && os.Getenv("HTTP_POLL_ALLOW_CONTROL_TEST") == "true"
 	server := sdk.NewServer(info, h)
