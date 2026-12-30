@@ -1,0 +1,22 @@
+name: Enphase exact official Agent install (review only)
+on:
+  push:
+    branches: ['review/enphase-local-tls-agent']
+    paths: ['ci/enphase-local-tls/agent_install.sh','.github/workflows/enphase-agent-install-review.yml']
+permissions:
+  contents: read
+jobs:
+  exercise:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      TP_ENPHASE_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash ci/enphase-local-tls/agent_install.sh
