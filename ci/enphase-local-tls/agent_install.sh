@@ -17,16 +17,21 @@ chmod 644 "$work/fixture/fixture.key" "$work/fixture/fixture.pem" # artificial t
 # Use actual source image; no publish or tag in remote registry.
 docker build -t "$img" .; docker pull python:3.12-alpine
 image_id=$(docker image inspect --format '{{.Id}}' "$img")
+# Preserve the official on-demand entry contract, even with an already locally loaded lab image.
+# A real tar of the exact local candidate is hashed; no remote asset is claimed or fetched.
+docker save -o "$work/candidate.tar" "$img"
+archive_sha=$(sha256sum "$work/candidate.tar" | awk '{print $1}')
+archive_size=$(stat -c %s "$work/candidate.tar")
 # Internal network; fixture and device connector only; no production credentials or endpoints.
 docker network create --internal --subnet 172.31.220.0/24 "$netname" >/dev/null
 docker run -d --name "$fixture" --network "$netname" --ip 172.31.220.10 --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --sysctl net.ipv4.ip_unprivileged_port_start=0 --mount type=bind,src="$work/fixture",dst=/lab,readonly python:3.12-alpine python -B /lab/fixture.py >/dev/null
 # Lab-only signed candidate entry. Source official catalog shape and explicitly add only the two reviewed values.
-python - "$image_id" "$work/catalog.json" "$arch" "$agent_sha" <<'PY'
+python - "$image_id" "$work/catalog.json" "$arch" "$agent_sha" "$archive_sha" "$archive_size" <<'PY'
 import json,sys,time
 from pathlib import Path
-src=json.load(open('plugin-catalog-entry.example.json'));src['image_id']=sys.argv[1];src['version']='0.0.1';src['image_platform']='linux/'+sys.argv[3];src['env']=['CONNECTOR_SERVICE_IDENTIFIER=http-poll','CONNECTOR_INSTANCE_ID=synthetic-agent','CONNECTOR_LISTEN_ADDR=:9001'];src['platform']['network_alias']='connector'
+src=json.load(open('plugin-catalog-entry.example.json'));src['image_id']=sys.argv[1];src['version']='0.0.1';src['image_platform']='linux/'+sys.argv[3];src['image_archive_sha256']=sys.argv[5];src['image_archive_size']=int(sys.argv[6]);src['env']=['CONNECTOR_SERVICE_IDENTIFIER=http-poll','CONNECTOR_INSTANCE_ID=synthetic-agent','CONNECTOR_LISTEN_ADDR=:9001'];src['platform']['network_alias']='connector'
 extras=json.load(open('docs/webthings-gladys-profiles/enphase-iq-gateway-template/local-tls-env.review-only.json'))['env_user_additions'];src['env_user'].update(extras)
-Path(sys.argv[2]).write_text(json.dumps({'schema':'thingspanel.plugin-catalog.v1','version':'1.6.13','target_platform':'linux/'+sys.argv[3],'agent_sha256':sys.argv[4],'published_at':int(time.time()),'release_tag':'plugin-connectors-v1.0.17','expires_at':int(time.time()+3600),'plugins':[src]}))
+Path(sys.argv[2]).write_text(json.dumps({'schema':'thingspanel.plugin-catalog.v1','version':'0.0.1-lab','target_platform':'linux/'+sys.argv[3],'agent_sha256':sys.argv[4],'published_at':int(time.time()),'release_tag':'plugin-connectors-v0.0.0','expires_at':int(time.time()+3600),'plugins':[src]}))
 PY
 openssl ecparam -name prime256v1 -genkey -noout -out "$work/lab-sign.key"; openssl ec -in "$work/lab-sign.key" -pubout -out "$work/lab-root.pem" >/dev/null 2>&1; openssl dgst -sha256 -sign "$work/lab-sign.key" -out "$work/catalog.json.sig" "$work/catalog.json"; rm -f "$work/lab-sign.key"; openssl dgst -sha256 -verify "$work/lab-root.pem" -signature "$work/catalog.json.sig" "$work/catalog.json"
 # Agent rejects world-writable Docker socket; runner has normal Docker access.
