@@ -8,6 +8,8 @@
 
 设备接入实例：[batterX Home / liveX 本地监测](docs/batterx-http-poll-1.1.1.md) · [English](docs/batterx-http-poll-1.1.1.en.md)。
 
+[Hardy Barth Salia 基础监测](docs/salia-http-poll-1.1.1.md) · [English](docs/salia-http-poll-1.1.1.en.md)。
+
 ## 1. 接入配置
 
 插件按 service-access 安装。租户将相应型号模板的 `poll_config` 对象序列化为 JSON，粘贴到服务接入表单的采集 JSON 字段，替换文档地址和设备标识；也接受机器导入的 `poll_config` 对象。认证留在接入点，不写入设备模板、仓库、发现结果或安装清单。
