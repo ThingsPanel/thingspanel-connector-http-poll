@@ -21,12 +21,12 @@ image_id=$(docker image inspect --format '{{.Id}}' "$img")
 docker network create --internal --subnet 172.31.220.0/24 "$netname" >/dev/null
 docker run -d --name "$fixture" --network "$netname" --ip 172.31.220.10 --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --sysctl net.ipv4.ip_unprivileged_port_start=0 --mount type=bind,src="$work/fixture",dst=/lab,readonly python:3.12-alpine python -B /lab/fixture.py >/dev/null
 # Lab-only signed candidate entry. Source official catalog shape and explicitly add only the two reviewed values.
-python - "$image_id" "$work/catalog.json" <<'PY'
+python - "$image_id" "$work/catalog.json" "$arch" "$agent_sha" <<'PY'
 import json,sys,time
 from pathlib import Path
-src=json.load(open('plugin-catalog-entry.example.json'));src['image_id']=sys.argv[1];src['version']='0.0.1-lab';src['env']=['CONNECTOR_SERVICE_IDENTIFIER=http-poll','CONNECTOR_INSTANCE_ID=synthetic-agent','CONNECTOR_LISTEN_ADDR=:9001'];src['platform']['network_alias']='connector'
+src=json.load(open('plugin-catalog-entry.example.json'));src['image_id']=sys.argv[1];src['version']='0.0.1';src['image_platform']='linux/'+sys.argv[3];src['env']=['CONNECTOR_SERVICE_IDENTIFIER=http-poll','CONNECTOR_INSTANCE_ID=synthetic-agent','CONNECTOR_LISTEN_ADDR=:9001'];src['platform']['network_alias']='connector'
 extras=json.load(open('docs/webthings-gladys-profiles/enphase-iq-gateway-template/local-tls-env.review-only.json'))['env_user_additions'];src['env_user'].update(extras)
-Path(sys.argv[2]).write_text(json.dumps({'schema':'thingspanel.plugin-catalog.v1','version':'0.0.1-lab','expires_at':int(time.time()+3600),'plugins':[src]}))
+Path(sys.argv[2]).write_text(json.dumps({'schema':'thingspanel.plugin-catalog.v1','version':'1.6.13','target_platform':'linux/'+sys.argv[3],'agent_sha256':sys.argv[4],'published_at':int(time.time()),'release_tag':'plugin-connectors-v1.0.17','expires_at':int(time.time()+3600),'plugins':[src]}))
 PY
 openssl ecparam -name prime256v1 -genkey -noout -out "$work/lab-sign.key"; openssl ec -in "$work/lab-sign.key" -pubout -out "$work/lab-root.pem" >/dev/null 2>&1; openssl dgst -sha256 -sign "$work/lab-sign.key" -out "$work/catalog.json.sig" "$work/catalog.json"; rm -f "$work/lab-sign.key"; openssl dgst -sha256 -verify "$work/lab-root.pem" -signature "$work/catalog.json.sig" "$work/catalog.json"
 # Agent rejects world-writable Docker socket; runner has normal Docker access.
@@ -48,8 +48,15 @@ def call(path,payload,ok=True):
  if bool(obj.get('ok'))!=ok:raise RuntimeError('Agent step '+path+' result unexpected: '+str(obj.get('error','')))
  print('PASS Agent',path,'ok='+str(ok),flush=True);return obj
 base={'instance':'http-poll','generation':1,'request_key':'enphase-lab-1'}
-call('catalog',{})
+catalog=call('catalog',{})
+entries=catalog.get('catalog') or []; print('Agent catalog entries:',[(e.get('id'), sorted((e.get('env_user') or {}).keys())) for e in entries],flush=True)
+entry=next((e for e in entries if e.get('id')=='http-poll'),None)
+assert entry is not None, 'candidate entry was filtered from signed catalog'
+fields=entry.get('env_user') or {};assert fields.get('HTTP_POLL_LOCAL_TLS_CERT_B64',{}).get('secret') is True, 'candidate secret field was filtered'
 call('config-put',{'instance':'http-poll','key':'SSL_CERT_FILE','value':'not-allowed'},False)
+# Distinguish field declaration from value policy; a syntactically valid short artificial value is temporarily stored, then atomically replaced before preparation.
+print('synthetic public cert b64 length:', len(cert), 'linebreak:', any(x in cert for x in '\r\n'),flush=True)
+call('config-put',{'instance':'http-poll','key':'HTTP_POLL_LOCAL_TLS_CERT_B64','value':'VEVTVA=='})
 call('config-put',{'instance':'http-poll','key':'HTTP_POLL_LOCAL_TLS_CERT_B64','value':cert})
 call('accept-generation',base)
 q=call('prepare',dict(base,profile='http-poll',identity_token=identity,values={'HTTP_POLL_ALLOWED_CIDRS':'172.31.220.10/32','HTTP_POLL_LOCAL_TLS_ENDPOINT':'172.31.220.10:443'}))
