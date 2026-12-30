@@ -20,7 +20,7 @@ Use the existing free HTTP Poll connector; no separate batterX plugin is needed.
    }
    ```
 
-   Replace the example address with the permitted site gateway or endpoint and choose a stable identifier unique within the tenant. Create one access point for each real device, not both local- and external-PV variants for the same unit. See the [field configuration reference](../README.md).
+   Replace the example address with the permitted site gateway or endpoint and choose a stable identifier unique within the tenant; it is not hardware authentication. Create one access point for each real device, not both local- and external-PV variants for the same unit. See the [field configuration reference](../README.md).
 5. Confirm the response fields below, create the matching tenant thing model, discover and bind the device. Compare current and historical readings, online status, grid direction and battery charge/discharge direction against known site conditions. Do not change equipment operating state to test monitoring.
 
 ## Field mapping and PV selection
