@@ -6,6 +6,10 @@ on:
         description: "Opt in to T039/T053 stock telemetry acceptance; default baseline unchanged"
         type: boolean
         default: false
+      p081_three_phase:
+        description: 'Opt in to isolated P081 1.1.1 synthetic three-phase monitor test'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -13,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
+      TP819_P081_PHASES: ${{ inputs.p081_three_phase && '1' || '0' }}
       TP819_SOURCE_GUARDS_GATE: ${{ inputs.source_guards && '1' || '0' }}
       TP819_PROJECT: tp819-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -28,7 +33,12 @@ jobs:
           # identities must also be owned by root for cap_drop: ALL containers.
           # Use the disposable runner's root install path, not permissive chmod.
           rc=0
-          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_OS=$RUNNER_OS" "RUNNER_ARCH=$RUNNER_ARCH" "RUNNER_TEMP=$RUNNER_TEMP" "TP819_PROJECT=$TP819_PROJECT" "TP819_LAB_DIR=$TP819_LAB_DIR" "TP819_EVIDENCE=$TP819_EVIDENCE" "TP819_SOURCE_GUARDS_GATE=$TP819_SOURCE_GUARDS_GATE" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$PWD" bash ci/v1410/run.sh || rc=$?
+          script=ci/v1410/run.sh
+          if [[ "$TP819_P081_PHASES" == 1 ]]; then
+            [[ "$TP819_SOURCE_GUARDS_GATE" == 0 && "$GITHUB_REPOSITORY" == ThingsPanel/thingspanel-connector-http-poll ]]
+            script=ci/p081_phases/run.sh
+          fi
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_OS=$RUNNER_OS" "RUNNER_ARCH=$RUNNER_ARCH" "RUNNER_TEMP=$RUNNER_TEMP" "TP819_PROJECT=$TP819_PROJECT" "TP819_LAB_DIR=$TP819_LAB_DIR" "TP819_EVIDENCE=$TP819_EVIDENCE" "TP819_SOURCE_GUARDS_GATE=$TP819_SOURCE_GUARDS_GATE" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$PWD" bash "$script" || rc=$?
           # Hand only the sanitized artifact and its directories back to runner.
           if sudo test -f "$TP819_EVIDENCE/acceptance.txt"; then
             sudo chown "$(id -u):$(id -g)" "$(dirname "$TP819_LAB_DIR")" "$TP819_EVIDENCE" "$TP819_EVIDENCE/acceptance.txt"

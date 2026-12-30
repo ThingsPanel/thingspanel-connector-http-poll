@@ -1,0 +1,233 @@
+{
+  "profiles": [
+    {
+      "profile": "P081_CHARGING",
+      "poll_config": {
+        "endpoint": "https://operator-approved.example.invalid/api/v1/charging",
+        "interval_seconds": 10,
+        "static_device_id": "OWNER-REPLACE-P081-CHARGING",
+        "fields": [
+          {
+            "key": "power",
+            "path": "/lastActivePower",
+            "unit": "W"
+          },
+          {
+            "key": "energy",
+            "path": "/energyImported",
+            "unit": "kWh"
+          },
+          {
+            "key": "frequency",
+            "path": "/frequency",
+            "unit": "Hz"
+          },
+          {
+            "key": "voltage_l1",
+            "path": "/voltage/0",
+            "unit": "V"
+          },
+          {
+            "key": "current_l1",
+            "path": "/amperage/0",
+            "unit": "A"
+          },
+          {
+            "key": "voltage_l2",
+            "path": "/voltage/1",
+            "unit": "V"
+          },
+          {
+            "key": "current_l2",
+            "path": "/amperage/1",
+            "unit": "A"
+          },
+          {
+            "key": "voltage_l3",
+            "path": "/voltage/2",
+            "unit": "V"
+          },
+          {
+            "key": "current_l3",
+            "path": "/amperage/2",
+            "unit": "A"
+          }
+        ],
+        "auth": {
+          "type": "none"
+        }
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "energy",
+            "data_name": "energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "frequency",
+            "data_name": "frequency",
+            "unit": "Hz",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "voltage_l1",
+            "data_name": "voltage_l1",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "current_l1",
+            "data_name": "current_l1",
+            "unit": "A",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "voltage_l2",
+            "data_name": "voltage_l2",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "current_l2",
+            "data_name": "current_l2",
+            "unit": "A",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "voltage_l3",
+            "data_name": "voltage_l3",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "current_l3",
+            "data_name": "current_l3",
+            "unit": "A",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "required_auth": "Tenant-configured Basic/Bearer (vendor admin-enabled); none only in vendor-confirmed isolated deployment",
+      "expected_remote": "OWNER-REPLACE-P081-CHARGING",
+      "expected": {
+        "power": 1250.5,
+        "energy": 12.34,
+        "frequency": 49.97,
+        "voltage_l1": 230.1,
+        "voltage_l2": 231.2,
+        "voltage_l3": 232.3,
+        "current_l1": 1.1,
+        "current_l2": 2.2,
+        "current_l3": 3.3
+      },
+      "recovery": {
+        "power": 0,
+        "energy": 12.35,
+        "frequency": 50.02,
+        "voltage_l1": 229.9,
+        "voltage_l2": 230.9,
+        "voltage_l3": 231.9,
+        "current_l1": 0,
+        "current_l2": 0,
+        "current_l3": 0
+      }
+    },
+    {
+      "profile": "P081_TRANSACTION",
+      "poll_config": {
+        "endpoint": "https://operator-approved.example.invalid/api/v1/transaction",
+        "interval_seconds": 10,
+        "static_device_id": "OWNER-REPLACE-P081-TRANSACTION",
+        "fields": [
+          {
+            "key": "state",
+            "path": "/state"
+          },
+          {
+            "key": "vehicle_status",
+            "path": "/vehicleStatus"
+          },
+          {
+            "key": "controller_status",
+            "path": "/chargeControllerStatus"
+          }
+        ],
+        "auth": {
+          "type": "none"
+        }
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "state",
+            "data_name": "state",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "vehicle_status",
+            "data_name": "vehicle_status",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "controller_status",
+            "data_name": "controller_status",
+            "unit": "",
+            "data_type": "String",
+            "read_write_flag": "R",
+            "description": "Read only"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "required_auth": "Tenant-configured Basic/Bearer (vendor admin-enabled); none only in vendor-confirmed isolated deployment",
+      "expected_remote": "OWNER-REPLACE-P081-TRANSACTION",
+      "expected": {
+        "state": "Charging",
+        "vehicle_status": "C",
+        "controller_status": "C2"
+      },
+      "recovery": {
+        "state": "Idle",
+        "vehicle_status": "A",
+        "controller_status": "A1"
+      }
+    }
+  ]
+}
