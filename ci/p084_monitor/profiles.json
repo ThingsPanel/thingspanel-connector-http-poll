@@ -1,0 +1,185 @@
+{
+  "profiles": [
+    {
+      "profile": "P084_VOLTAGE",
+      "port": 8080,
+      "expected_remote": "trydan-lab-0",
+      "synthetic_id": "SYNTH-P084-0",
+      "owner_voucher": {
+        "poll_config": "{\"endpoint\":\"http://192.0.2.10/RealTimeData\",\"static_device_id\":\"trydan-owner\",\"success_path\":\"/ID\",\"success_value\":\"OWNER-ID-PLACEHOLDER\",\"fields\":[{\"key\":\"charge_state\",\"path\":\"/ChargeState\",\"scale\":1},{\"key\":\"power\",\"path\":\"/ChargePower\",\"unit\":\"W\"},{\"key\":\"session_energy\",\"path\":\"/ChargeEnergy\",\"unit\":\"kWh\"},{\"key\":\"charge_time\",\"path\":\"/ChargeTime\",\"unit\":\"s\"},{\"key\":\"slave_error\",\"path\":\"/SlaveError\",\"scale\":1},{\"key\":\"voltage_l1\",\"path\":\"/VoltageMeasure_L1\",\"unit\":\"V\",\"required\":false},{\"key\":\"voltage_l2\",\"path\":\"/VoltageMeasure_L2\",\"unit\":\"V\",\"required\":false},{\"key\":\"voltage_l3\",\"path\":\"/VoltageMeasure_L3\",\"unit\":\"V\",\"required\":false}]}",
+        "auth_type": "none",
+        "auth_username": "",
+        "auth_password": "",
+        "auth_token": "",
+        "auth_header_name": ""
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "charge_state",
+            "data_name": "charge_state",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "session_energy",
+            "data_name": "session_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "charge_time",
+            "data_name": "charge_time",
+            "unit": "s",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "slave_error",
+            "data_name": "slave_error",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "voltage_l1",
+            "data_name": "voltage_l1",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Charge point reported offered voltage"
+          },
+          {
+            "data_identifier": "voltage_l2",
+            "data_name": "voltage_l2",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Charge point reported offered voltage"
+          },
+          {
+            "data_identifier": "voltage_l3",
+            "data_name": "voltage_l3",
+            "unit": "V",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Charge point reported offered voltage"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected": {
+        "charge_state": 2,
+        "power": 3800,
+        "session_energy": 8.4,
+        "charge_time": 3600,
+        "slave_error": 0,
+        "voltage_l1": 231,
+        "voltage_l2": 0,
+        "voltage_l3": 229
+      }
+    },
+    {
+      "profile": "P084_POWER",
+      "port": 8081,
+      "expected_remote": "trydan-lab-1",
+      "synthetic_id": "SYNTH-P084-1",
+      "owner_voucher": {
+        "poll_config": "{\"endpoint\":\"http://192.0.2.10/RealTimeData\",\"static_device_id\":\"trydan-owner\",\"success_path\":\"/ID\",\"success_value\":\"OWNER-ID-PLACEHOLDER\",\"fields\":[{\"key\":\"charge_state\",\"path\":\"/ChargeState\",\"scale\":1},{\"key\":\"power\",\"path\":\"/ChargePower\",\"unit\":\"W\"},{\"key\":\"session_energy\",\"path\":\"/ChargeEnergy\",\"unit\":\"kWh\"},{\"key\":\"charge_time\",\"path\":\"/ChargeTime\",\"unit\":\"s\"},{\"key\":\"slave_error\",\"path\":\"/SlaveError\",\"scale\":1},{\"key\":\"house_w\",\"path\":\"/HousePower\",\"unit\":\"W\",\"required\":false},{\"key\":\"pv_w\",\"path\":\"/FVPower\",\"unit\":\"W\",\"required\":false}]}",
+        "auth_type": "none",
+        "auth_username": "",
+        "auth_password": "",
+        "auth_token": "",
+        "auth_header_name": ""
+      },
+      "legacy_thing_model": {
+        "telemetry": [
+          {
+            "data_identifier": "charge_state",
+            "data_name": "charge_state",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "power",
+            "data_name": "power",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "session_energy",
+            "data_name": "session_energy",
+            "unit": "kWh",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "charge_time",
+            "data_name": "charge_time",
+            "unit": "s",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "slave_error",
+            "data_name": "slave_error",
+            "unit": "",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Read only"
+          },
+          {
+            "data_identifier": "house_w",
+            "data_name": "house_w",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Source-reported household consumption, not net/grid/billing"
+          },
+          {
+            "data_identifier": "pv_w",
+            "data_name": "pv_w",
+            "unit": "W",
+            "data_type": "Number",
+            "read_write_flag": "R",
+            "description": "Source-reported photovoltaic generation"
+          }
+        ],
+        "attributes": [],
+        "commands": [],
+        "events": []
+      },
+      "expected": {
+        "charge_state": 2,
+        "power": 3800,
+        "session_energy": 8.4,
+        "charge_time": 3600,
+        "slave_error": 0,
+        "house_w": 1300,
+        "pv_w": 0
+      }
+    }
+  ]
+}
