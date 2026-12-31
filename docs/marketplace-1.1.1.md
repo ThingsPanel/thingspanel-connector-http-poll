@@ -31,6 +31,7 @@ ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:a5fa093f308951667188e
 | V2C Trydan | 基础计量加可选三相上报电压，或住宅/光伏功率；两种方案选其一 | [中文](trydan-http-poll-1.1.1.md) · [English](trydan-http-poll-1.1.1.en.md) |
 | Pulsatrix | 两条独立接入，三相充电计量和交易状态；认证 TLS 合成测试使用独立测试 CA | [中文](pulsatrix-http-poll-1.1.1.md) · [English](pulsatrix-http-poll-1.1.1.en.md) |
 | Zendure SolarFlow 2400 AC / 2400 Pro | 电池充放电功率分别显示、SOC、电压与报告电池包数；按业主确认 SN 校验 | [中文](zendure-solarflow-http-poll-1.1.1.md) · [English](zendure-solarflow-http-poll-1.1.1.en.md) |
+| sonnen eco 8 单相（澳大利亚 TN007） | 住宅负荷、光伏功率、电池正负功率和 SOC；业主授权接口配置示例 | [中文](sonnen-eco8-au-http-poll-1.1.1.md) · [English](sonnen-eco8-au-http-poll-1.1.1.en.md) |
 
 这些是免费基础监测用法，不包括收费高级功能、真实设备控制或计费。现场请采用业主授权的接口/网关、校验实际型号和固件、完整表单长度及网络隔离，不复制测试凭据。
 
