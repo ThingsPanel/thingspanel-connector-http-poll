@@ -19,6 +19,22 @@ ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:a5fa093f308951667188e
 
 插件不跟随 HTTP 重定向，也不会绕过 TLS 检查。进程级 CIDR 并非多租户网络隔离：共享部署还须实施租户专属设备网段/实例及网络出口策略，避免用户访问管理面或其他租户接口。
 
+## 已验证的设备监测接入实例
+
+下列实例复用 HTTP 主动采集 1.1.1 的现有采集能力，无需安装额外独立插件。每个实例均在原版 ThingsPanel 1.4.10 的隔离合成平台通过对应范围的发现、绑定、当前/历史数据和解绑验收；具体型号、接入条件、字段单位及现场限制见各自指南。
+
+| 设备 | 基础监测范围 | 使用说明 |
+|---|---|---|
+| batterX Home / liveX | 电网及光伏功率、电池功率与荷电状态，按实际设备方案保留方向 | [中文](batterx-http-poll-1.1.1.md) · [English](batterx-http-poll-1.1.1.en.md) |
+| Hardy Barth Salia | cPH2 / cPµ2 Pro 2.5.1 的功率、电量、电流和源时间校验 | [中文](salia-http-poll-1.1.1.md) · [English](salia-http-poll-1.1.1.en.md) |
+| LEKTRI.CO | 1P7K / 3P22K 的充电功率、会话电量、时间及原始状态和板温 | [中文](lektrico-http-poll-1.1.1.md) · [English](lektrico-http-poll-1.1.1.en.md) |
+| V2C Trydan | 基础计量加可选三相上报电压，或住宅/光伏功率；两种方案选其一 | [中文](trydan-http-poll-1.1.1.md) · [English](trydan-http-poll-1.1.1.en.md) |
+| Pulsatrix | 两条独立接入，三相充电计量和交易状态；认证 TLS 合成测试使用独立测试 CA | [中文](pulsatrix-http-poll-1.1.1.md) · [English](pulsatrix-http-poll-1.1.1.en.md) |
+| Zendure SolarFlow 2400 AC / 2400 Pro | 电池充放电功率分别显示、SOC、电压与报告电池包数；按业主确认 SN 校验 | [中文](zendure-solarflow-http-poll-1.1.1.md) · [English](zendure-solarflow-http-poll-1.1.1.en.md) |
+| sonnen eco 8 单相（澳大利亚 TN007） | 住宅负荷、光伏功率、电池正负功率和 SOC；业主授权接口配置示例 | [中文](sonnen-eco8-au-http-poll-1.1.1.md) · [English](sonnen-eco8-au-http-poll-1.1.1.en.md) |
+
+这些是免费基础监测用法，不包括收费高级功能、真实设备控制或计费。现场请采用业主授权的接口/网关、校验实际型号和固件、完整表单长度及网络隔离，不复制测试凭据。
+
 ## 新功能：严格整数业务状态
 
 HTTP 200 不表示数据一定有效。若厂商明确规定响应根的状态字段是整数，例如状态 1 表示成功，在 `poll_config` 中可配置：
