@@ -35,6 +35,17 @@ ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:a5fa093f308951667188e
 
 这些是免费基础监测用法，不包括收费高级功能、真实设备控制或计费。现场请采用业主授权的接口/网关、校验实际型号和固件、完整表单长度及网络隔离，不复制测试凭据，也不向普通 voucher 填入真实厂商秘密。
 
+## 1.4.11 公开预发布的补充监测验证
+
+以下场景在原版 1.4.11 Docker 公开预发布和原版签名 HTTP Poll 1.1.1 的隔离环境中，依照仓库配置完成设备发现、绑定、完整八个字段的实时与历史采集和解绑。没有发出设备写入，没有测试实体硬件或原样导入资源中心下载包。
+
+| 设备 | 已验证范围 | 配置教程 |
+|---|---|---|
+| WLED | 开关状态、原始亮度、LED 数量及固件版本 | [WLED](webthings-gladys-profiles/wled-template/README.md) |
+| AirGradient ONE | 原始 CO₂、PM2.5、温度和湿度 | [AirGradient ONE](webthings-gladys-profiles/airgradient/AIRGRADIENT.md) |
+
+[软件验收记录](https://github.com/ThingsPanel/thingspanel-installer/actions/runs/53013048310)。预发布不是生产升级建议；该记录不是控制能力的验收。
+
 ## 新功能：严格整数业务状态
 
 HTTP 200 不表示数据一定有效。若厂商明确规定响应根的状态字段是整数，例如状态 1 表示成功，在 `poll_config` 中可配置：
