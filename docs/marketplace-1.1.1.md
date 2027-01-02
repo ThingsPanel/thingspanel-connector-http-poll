@@ -13,7 +13,7 @@ ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:a5fa093f308951667188e
 ## 安装与基本采集
 
 1. 管理员使用 ThingsPanel 官方签名安装目录中经审核的对应版本和架构。通过安装配置明确填写 `HTTP_POLL_ALLOWED_CIDRS`，只包含物主授权的设备或 API 目的地址（单个 IPv4 可写成实际地址的 /32），无默认值，禁止 /0；不要加入平台管理、容器、云元数据网络。绑定刷新固定 10 秒。
-2. 创建 HTTP 主动采集服务接入点。填入准确的设备 GET 地址、轮询周期、响应字段映射及所需认证。凭据仅在服务接入配置中保存，不能写入设备模板或 URL。支持 none、basic、bearer、header 认证；优先使用具备正常证书验证的 HTTPS；只有厂商明确支持的本地 HTTP 才能在授权隔离网络使用。
+2. 创建 HTTP 主动采集服务接入点。填入准确的设备 GET 地址、轮询周期和响应字段映射。支持 none、basic、bearer、header 认证；Basic/Bearer/Header 表单认证示例仅使用合成假值。原版 CE 1.4.10（后端 1.4.9）的普通接入 voucher 及密码控件并非密钥保险库；真实厂商密码、API token、设备管理凭据不能保存于普通 voucher、`poll_config`、设备模板或 URL。生产认证接口须经独立验证的业主授权路径使上游真实密钥留在 voucher 之外，仅开放固定授权 GET、隔离唯一上游并正常校验证书；例如独立受限的业主网关，只有业主明确允许其隔离监测入口无需认证时选择 none，不关闭设备认证或对公网暴露。没有这样的路径时，仅使用授权无认证监测或合成测试。详见 [凭据边界](../README.md#生产凭据使用边界)。
 3. 按厂商文档配置 `poll_config`。`records_path` 为响应记录位置（空串表示响应根）；`device_id_path` 或 `static_device_id` 二选一，确定稳定设备身份；`fields` 配置标识、JSON Pointer、倍率、偏移、单位及是否必须。配置示例中的网址或标识均须替换为现场实际值。
 4. 发现设备、绑定相应物模型，核对当前值、历史数据、单位、正负方向和在线状态。升级保留相同插件 ID / 服务标识与设备身份算法；已有无新选项的模板无需重做，但操作者应检查现有绑定、凭据和采集结果。
 
@@ -33,7 +33,7 @@ ghcr.io/thingspanel/thingspanel-connector-http-poll@sha256:a5fa093f308951667188e
 | Zendure SolarFlow 2400 AC / 2400 Pro | 电池充放电功率分别显示、SOC、电压与报告电池包数；按业主确认 SN 校验 | [中文](zendure-solarflow-http-poll-1.1.1.md) · [English](zendure-solarflow-http-poll-1.1.1.en.md) |
 | sonnen eco 8 单相（澳大利亚 TN007） | 住宅负荷、光伏功率、电池正负功率和 SOC；业主授权接口配置示例 | [中文](sonnen-eco8-au-http-poll-1.1.1.md) · [English](sonnen-eco8-au-http-poll-1.1.1.en.md) |
 
-这些是免费基础监测用法，不包括收费高级功能、真实设备控制或计费。现场请采用业主授权的接口/网关、校验实际型号和固件、完整表单长度及网络隔离，不复制测试凭据。
+这些是免费基础监测用法，不包括收费高级功能、真实设备控制或计费。现场请采用业主授权的接口/网关、校验实际型号和固件、完整表单长度及网络隔离，不复制测试凭据，也不向普通 voucher 填入真实厂商秘密。
 
 ## 新功能：严格整数业务状态
 
