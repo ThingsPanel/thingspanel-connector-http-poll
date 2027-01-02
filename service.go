@@ -48,6 +48,7 @@ type handler struct {
  commandOwner *ownerCommandClient
 	freshRoute      func(context.Context, string, string, string, map[string]any) bool
 	allowedCIDRs    []*net.IPNet
+	localTrust *localTLS
 	info            sdk.ConnectorInfo
 	mu              sync.Mutex
 	bound           map[string]*binding
@@ -130,7 +131,11 @@ func (h *handler) stateFor(c pollConfig) (*pollState, error) {
 			return nil, errors.New("poll state capacity reached")
 		}
 	}
-	s := &pollState{client: makeHTTPClient(c, h.allowedCIDRs...)}
+	client := makeHTTPClientDenyIP(c, h.localTrust.deniedIP(c), h.allowedCIDRs...)
+	if err := h.localTrust.apply(c, client.Transport.(*http.Transport)); err != nil {
+		return nil, err
+	}
+	s := &pollState{client: client}
 	h.states[key] = s
 	return s, nil
 }

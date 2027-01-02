@@ -526,6 +526,10 @@ func destinationAllowed(ip net.IP, networks []*net.IPNet) bool {
 	return false
 }
 func makeHTTPClient(c pollConfig, networks ...*net.IPNet) *http.Client {
+	return makeHTTPClientDenyIP(c, nil, networks...)
+}
+
+func makeHTTPClientDenyIP(c pollConfig, deniedIP net.IP, networks ...*net.IPNet) *http.Client {
 	dialer := &net.Dialer{Timeout: time.Duration(c.TimeoutSeconds) * time.Second}
 	return &http.Client{
 		Timeout: time.Duration(c.TimeoutSeconds) * time.Second,
@@ -541,7 +545,7 @@ func makeHTTPClient(c pollConfig, networks ...*net.IPNet) *http.Client {
 					return nil, errors.New("endpoint DNS failed")
 				}
 				for _, ip := range ips {
-					if !destinationAllowed(ip.IP, networks) {
+					if (deniedIP != nil && ip.IP.Equal(deniedIP)) || !destinationAllowed(ip.IP, networks) {
 						return nil, errors.New("forbidden destination address")
 					}
 				}

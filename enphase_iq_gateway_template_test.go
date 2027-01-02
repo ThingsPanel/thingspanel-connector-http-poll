@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,13 +12,14 @@ import (
 )
 
 func TestEnphaseProfiles(t *testing.T) {
+	observed := time.Now().Add(-time.Minute).Unix()
 	cases := []struct {
 		name, body, path string
 		expected         map[string]float64
 		ts               int64
 	}{
 		{"production", `{"wattHoursToday":21674,"wattHoursSevenDays":719543,"wattHoursLifetime":1608587,"wattsNow":0}`, "/api/v1/production", map[string]float64{"production_today_wh": 21674, "production_week_wh": 719543, "production_lifetime_wh": 1608587, "production_power_w": 0}, 0},
-		{"inverters", `[{"serialNumber":"synthetic-inverter","lastReportDate":1654171836,"devType":1,"lastReportWatts":15,"maxReportWatts":38}]`, "/api/v1/production/inverters", map[string]float64{"last_report_w": 15, "max_report_w": 38}, 1654171836}}
+		{"inverters", fmt.Sprintf(`[{"serialNumber":"synthetic-inverter","lastReportDate":%d,"devType":1,"lastReportWatts":15,"maxReportWatts":38}]`, observed), "/api/v1/production/inverters", map[string]float64{"last_report_w": 15, "max_report_w": 38}, observed}}
 	for _, a := range cases {
 		t.Run(a.name, func(t *testing.T) {
 			raw, e := os.ReadFile("docs/webthings-gladys-profiles/enphase-iq-gateway-template/" + a.name + ".json")

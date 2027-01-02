@@ -1,0 +1,25 @@
+name: Enphase scoped TLS candidate (review only)
+on:
+  push:
+    branches: ['review/enphase-local-tls']
+permissions:
+  contents: read
+jobs:
+  exercise:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      TP_ENPHASE_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+      - run: go test -race ./... && go vet ./...
+      - run: bash ci/enphase-local-tls/run.sh

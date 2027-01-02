@@ -22,6 +22,10 @@
     ],
     "device_id_path": "/serialNumber",
     "timestamp_path": "/lastReportDate",
-    "timestamp_mode": "unix"
+    "timestamp_mode": "unix",
+    "freshness": {
+      "mode": "timestamp",
+      "max_age_seconds": 600
+    }
   }
 }
