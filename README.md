@@ -18,12 +18,12 @@
 
 ## 1. 接入配置
 
-插件按 service-access 安装。租户将相应型号模板的 `poll_config` 对象序列化为 JSON，粘贴到服务接入表单的采集 JSON 字段，替换文档地址和设备标识；也接受机器导入的 `poll_config` 对象。认证留在接入点，不写入设备模板、仓库、发现结果或安装清单。
+插件按 service-access 安装。租户将相应型号模板的 `poll_config` 对象序列化为 JSON，粘贴到服务接入表单的采集 JSON 字段，替换文档地址和设备标识；也接受机器导入的 `poll_config` 对象。无认证采集和隔离模拟流程不变。真实厂商密码、令牌和管理凭据不得写入普通服务接入凭证（voucher）、`poll_config`、设备模板、仓库、发现结果或安装清单。
 
 | 字段 | 配置 |
 |---|---|
 | endpoint | 完整 HTTP(S) URL；采集使用 GET，无 URL userinfo、fragment 或敏感 query 参数；不跟随任何重定向 |
-| auth | `{"type":"none"}`、basic、bearer、header；真实用户名/密码/token 应填写表单单独字段 auth_type、auth_username、auth_password、auth_token、auth_header_name。表单认证覆盖模板示例，密钥以租户服务凭据保存；HTTPS 优先 |
+| auth | `{"type":"none"}`、basic、bearer、header；表单支持 auth_type、auth_username、auth_password、auth_token、auth_header_name 覆盖模板认证（合成测试使用假值）。原版 CE 1.4.10（后端 1.4.9）普通 voucher 的密码控件仅遮挡显示，不是密钥保险库；真实有密钥的接入须使用独立验证的安全凭据路径，参见下方说明 |
 | interval_seconds / timeout_seconds | 默认 15s / 5s，允许 5..86400 / 1..30s |
 | records_path | RFC 6901 JSON Pointer；空串表示响应根；目标可为对象或记录数组 |
 | device_id_path / static_device_id | 二选一；前者是相对记录的 Pointer，后者为手动指定稳定标识（仅单条记录）。单个 IAMMETER 多通道应使用不同静态 ID；APsystems 使用响应 deviceId |
@@ -35,7 +35,11 @@
 | sum_paths | 与 field.path 互斥，可将最多 16 个相对 JSON Pointer 数值相加，再应用倍率和偏移；任一必要项异常即失败 |
 | pagination | 默认 none；page 使用 page_param（默认 page）、start_page（默认 0）、has_more_path（根响应布尔值）；cursor 使用 cursor_param、next_cursor_path（根响应字符串/整数，null/空串结束）。需要 device_id_path，max_pages 默认 10、最大 50，每页请求至少间隔 1s，重复 ID/cursor 或越界整轮不产生不完整数据 |
 
-例：[APsystems 本地模拟](examples/ez1-voucher.json)、[IAMMETER](examples/iammeter-voucher.json)、[Bearer 认证与分页](examples/pagination-voucher.json)。线上地址、密码、设备 ID 由租户替换。配置入口不会把 API 密钥复制进设备级 protocol_config；后者只包含 remote_id。设备编号由接口来源、认证用户名和远端 ID 哈希构成；跨账号使用同一 URL 时应确保设备远端标识在本租户服务接入范围内唯一。修改接口 URL、用户名可能改变发现编号，令牌轮换不改变编号。
+例：[APsystems 本地模拟](examples/ez1-voucher.json)、[IAMMETER](examples/iammeter-voucher.json)、[Bearer 认证与分页](examples/pagination-voucher.json)。示例地址和设备 ID 由租户替换；认证示例仅用合成账号/假密钥。配置入口不会把 API 密钥复制进设备级 protocol_config；后者只包含 remote_id。设备编号由接口来源、认证用户名和远端 ID 哈希构成；跨账号使用同一 URL 时应确保设备远端标识在本租户服务接入范围内唯一。修改接口 URL、用户名可能改变发现编号，令牌轮换不改变编号。
+
+### 生产凭据使用边界
+
+原版 CE 1.4.10 的普通接入配置可由获授权的租户接口读取；密码表单控件并不证明存储或读回有秘密保护。不要在 `auth_password`、`auth_token` 或嵌套 `auth` 中保存真实厂商/API/设备管理密钥。无认证接口仅在业主确认其授权且网络隔离后使用；需要认证的真实接口，仅在有独立验证的业主控制路径时接入，保证上游密钥不进入 voucher，运行身份、唯一上游及允许的 GET 路径均受限，正常证书验证、租户隔离和出口限制不变。可由业主提供专用授权网关，但不得公开无认证入口或关闭原设备认证。无法满足条件时先保留合成测试或已授权的无认证监测，不将测试认证验收当生产密钥存储验收。已录入真实密钥的场景由业主核对权限、迁移及轮换。
 
 ## 2. 采集、故障与资源控制
 
@@ -47,7 +51,7 @@ MQTT 通过平台分配的每设备 token 作为用户名连接 broker，QoS1 �
 
 - 托管模式 **必须**设置运维下发的 `HTTP_POLL_ALLOWED_CIDRS`（逗号分隔，例如实际设备网段或单一目标 /32），不允许 /0，未配置时拒绝启动；非托管默认仅允许环回模拟器。连接前固定解析后校验目的地址，禁止 link-local、multicast、unspecified，禁用环境 HTTP 代理，不跟随重定向；TLS 使用标准证书校验。不得把容器、平台后端、管理网络或云元数据网段列入允许范围。
 - 内置 allowlist 是进程级，不等于多租户网络隔离。共享平台必须在目标环境创建**租户隔离设备网段/实例、网络出口策略及内部回调隔离**，限制可达接口与端口，只允许授权设备/API。不得向不受信任租户开放通用共享网络可达服务；未验该边界前禁止部署。
-- 正式环境的管理 token、设备 MQTT token 和第三方凭据分开管理；密码/令牌使用 HTTPS 端点，若具体厂商仅有本地 HTTP，应在隔离获准设备网络采集，不跨公网传输明文凭据。接口响应、错误 URL、认证凭据不写插件日志。
+- 正式环境的管理 token、设备 MQTT token 和第三方凭据分开管理；第三方真实密钥不得进入普通 voucher。HTTPS 必须验证证书；具体厂商仅有本地 HTTP 时，仅可在授权隔离网络通过符合上节要求的独立路径采集，不跨公网传输明文凭据。接口响应、错误 URL、认证凭据不写插件日志。
 - SDK 发现路由包含 voucher GET 查询参数，仅在受控平台内部网络开放，并使代理/访问日志过滤查询参数。平台权限及 broker ACL 由管理员配置并核对。
 
 ## 3. 本地运行（仅隔离模拟）
